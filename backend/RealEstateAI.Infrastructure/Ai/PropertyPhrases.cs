@@ -121,4 +121,41 @@ internal static class PropertyPhrases
         ContentLanguage.Hindi => "पज़ेशन",
         _ => "Possession",
     };
+
+    /// <summary>Used by the Brochure PDF (Phase 11) - "Property Details" section heading.</summary>
+    public static string DetailsLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "પ્રોપર્ટીની વિગતો",
+        ContentLanguage.Hindi => "प्रॉपर्टी विवरण",
+        _ => "Property Details",
+    };
+
+    public static string DescriptionLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "વર્ણન",
+        ContentLanguage.Hindi => "विवरण",
+        _ => "Description",
+    };
+
+    public static string FloorLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "માળ",
+        ContentLanguage.Hindi => "मंज़िल",
+        _ => "Floor",
+    };
+
+    public static string AreaLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "ક્ષેત્રફળ",
+        ContentLanguage.Hindi => "क्षेत्रफल",
+        _ => "Area",
+    };
+
+    /// <summary>The brochure's real contact line - "Listed by {Organization.Name}", never a fabricated agent.</summary>
+    public static string ListedByLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "દ્વારા લિસ્ટેડ",
+        ContentLanguage.Hindi => "द्वारा सूचीबद्ध",
+        _ => "Listed by",
+    };
 }

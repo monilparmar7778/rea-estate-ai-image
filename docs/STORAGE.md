@@ -13,6 +13,19 @@ selected via `Storage:Provider` config (`Local` | `S3`):
   `Storage:LocalBasePath` (`storage/` by default, gitignored), organized
   `{yyyy}/{MM}/{random-guid}.{ext}`. Served back out by `app.UseStaticFiles`
   mapped at `/uploads` (see `Program.cs`), only when `Storage:Provider=Local`.
+  A relative `LocalBasePath` is resolved against `IHostEnvironment.ContentRootPath`
+  (both for writing *and* for the static-file server that reads it back) -
+  **not** the process's current working directory. A real bug, found via
+  Phase 11's brochure test (the first test to actually fetch a stored file
+  back through `/uploads` and assert on the response, rather than just
+  checking the returned URL string): before this fix, `LocalFileStorageService`
+  resolved the relative path against CWD, which only happened to match
+  `ContentRootPath` when the API was launched with its CWD set to its own
+  project directory - true for `dotnet run` from `RealEstateAI.Api/`, false
+  for the integration test host (CWD is `RealEstateAI.Tests/bin/.../`), and
+  potentially false for other real deployment setups too (e.g. a systemd
+  unit or container `ENTRYPOINT` without an explicit `WorkingDirectory`).
+  See [AI.md](AI.md)'s "Brochure PDF" for the full account.
 - `S3FileStorageService` — production. Requires `Storage:S3Bucket` /
   `Storage:S3Region` and AWS credentials resolved via the default credential
   chain (environment variables, IAM role, etc.) — never hardcoded.

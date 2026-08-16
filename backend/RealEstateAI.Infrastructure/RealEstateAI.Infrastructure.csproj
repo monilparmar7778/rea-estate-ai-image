@@ -44,6 +44,13 @@
          to draw text (price, BHK, locality) onto a property photo. -->
     <PackageReference Include="SixLabors.ImageSharp.Drawing" Version="1.0.0" />
     <PackageReference Include="SixLabors.Fonts" Version="1.0.0" />
+    <!-- MIT licensed (no revenue-tier restriction, unlike the SixLabors
+         split license above), native net8.0 target. Used by the Phase 11
+         brochure renderer for real PDF generation. Verified it can embed
+         our bundled Noto fonts via a custom IFontResolver (correct
+         Gujarati/Devanagari shaping) and draw JPEG images before adopting
+         it - see docs/AI.md's "Brochure PDF". -->
+    <PackageReference Include="PDFsharp" Version="6.2.4" />
     <PackageReference Include="StackExchange.Redis" Version="2.8.16" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.0.2" />
   </ItemGroup>

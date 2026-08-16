@@ -59,18 +59,21 @@ public class ContentGenerationFailureTests : IClassFixture<FailingAiWebApplicati
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var assets = await response.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
-        assets.Should().HaveCount(11); // 8 AI text types + Poster + CarouselImages + 1 English-only calendar
+        assets.Should().HaveCount(12); // 8 AI text types + Poster + CarouselImages + Brochure + 1 English-only calendar
 
-        var aiAssets = assets!.Where(a => a.AssetType != MarketingAssetType.Poster && a.AssetType != MarketingAssetType.CarouselImages).ToList();
+        var aiAssets = assets!.Where(a =>
+            a.AssetType != MarketingAssetType.Poster &&
+            a.AssetType != MarketingAssetType.CarouselImages &&
+            a.AssetType != MarketingAssetType.Brochure).ToList();
         aiAssets.Should().HaveCount(9);
         aiAssets.Should().OnlyContain(a => a.Status == MarketingAssetStatus.Failed);
         aiAssets.Should().OnlyContain(a => a.ErrorMessage != null && a.ErrorMessage.Contains("Simulated AI provider outage"));
         aiAssets.Should().OnlyContain(a => a.TextContent == null);
 
-        // Poster/CarouselImages don't call IAiContentService at all, so an
-        // AI provider outage has no effect on either - a real, meaningful
-        // independence between the two generation paths, not just an
-        // assertion of convenience. See docs/AI.md.
+        // Poster/CarouselImages/Brochure don't call IAiContentService at
+        // all, so an AI provider outage has no effect on any of them - a
+        // real, meaningful independence between the two generation paths,
+        // not just an assertion of convenience. See docs/AI.md.
         var poster = assets!.Single(a => a.AssetType == MarketingAssetType.Poster);
         poster.Status.Should().Be(MarketingAssetStatus.Completed);
         poster.FileUrl.Should().NotBeNullOrEmpty();
@@ -78,5 +81,9 @@ public class ContentGenerationFailureTests : IClassFixture<FailingAiWebApplicati
         var carousel = assets!.Single(a => a.AssetType == MarketingAssetType.CarouselImages);
         carousel.Status.Should().Be(MarketingAssetStatus.Completed);
         carousel.Items.Should().HaveCount(5);
+
+        var brochure = assets!.Single(a => a.AssetType == MarketingAssetType.Brochure);
+        brochure.Status.Should().Be(MarketingAssetStatus.Completed);
+        brochure.FileUrl.Should().NotBeNullOrEmpty();
     }
 }

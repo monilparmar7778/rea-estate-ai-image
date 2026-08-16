@@ -30,4 +30,13 @@ public enum MarketingAssetType
     /// Generator".
     /// </summary>
     CarouselImages = 10,
+
+    /// <summary>
+    /// A real rendered brochure PDF (Phase 11) - cover page + details page,
+    /// built entirely from verified Property fields and the caller's own
+    /// Organization name (never a fabricated agent). TextContent/Items
+    /// stay empty; FileUrl carries the PDF, same single-file pattern as
+    /// Poster. See docs/AI.md's "Brochure PDF".
+    /// </summary>
+    Brochure = 11,
 }

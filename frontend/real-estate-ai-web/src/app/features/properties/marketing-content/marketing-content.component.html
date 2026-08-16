@@ -106,6 +106,13 @@
                   </a>
                 }
               </div>
+            } @else if (asset.assetType === 'Brochure') {
+              @if (asset.fileUrl) {
+                <a [href]="asset.fileUrl" target="_blank" rel="noopener"
+                  class="inline-flex items-center gap-2 text-sm font-medium text-brand-600 hover:underline">
+                  📄 {{ uiLang.t('marketing.download') }}
+                </a>
+              }
             } @else if (asset.assetType === 'Carousel') {
               <ol class="text-sm text-slate-700 space-y-1 list-decimal list-inside max-h-40 overflow-y-auto">
                 @for (item of asset.items; track item.sequenceNumber) {
@@ -117,7 +124,7 @@
             }
 
             <div class="flex items-center gap-3 mt-3">
-              @if (asset.assetType !== 'Poster' && asset.assetType !== 'CarouselImages') {
+              @if (asset.assetType !== 'Poster' && asset.assetType !== 'CarouselImages' && asset.assetType !== 'Brochure') {
                 <button
                   type="button"
                   (click)="copy(asset)"

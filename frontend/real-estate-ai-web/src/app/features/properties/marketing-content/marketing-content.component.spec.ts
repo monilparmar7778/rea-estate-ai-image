@@ -205,6 +205,23 @@ describe('MarketingContentComponent', () => {
     expect(buttons).not.toContain('Copy');
   });
 
+  it('renders a Brochure asset as a real download link, not an image or text', () => {
+    const brochure: MarketingAsset = {
+      id: 'brochure-1', propertyId: PROPERTY_ID, assetType: 'Brochure', language: 'English',
+      status: 'Completed', textContent: null, fileUrl: 'https://example.test/brochure.pdf', errorMessage: null,
+      items: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    };
+    flushInitialLoad([], [brochure]);
+
+    const link: HTMLAnchorElement | null = fixture.nativeElement.querySelector('a[href="https://example.test/brochure.pdf"]');
+    expect(link).not.toBeNull();
+    expect(link!.textContent).toContain('Download PDF');
+
+    const buttons: string[] = Array.from(fixture.nativeElement.querySelectorAll('button')).map((b: any) => b.textContent.trim());
+    expect(buttons).not.toContain('Copy');
+    expect(buttons.some((b) => b.includes('Regenerate'))).toBeTrue();
+  });
+
   it('shows localized job status messages when the UI language is switched', () => {
     flushInitialLoad();
     const languageService = TestBed.inject(LanguageService);

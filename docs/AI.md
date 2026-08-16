@@ -220,11 +220,12 @@ turns `IAiContentService` calls into persisted `MarketingAsset` (+
 `ContentItem` for structured Carousel/Calendar assets) rows, logging every
 attempt — success or failure — to `AiGeneration`.
 
-- **"Market This Property" generates 31 assets per property**: 10 asset
-  types × 3 languages (30, including Phase 9's `Poster` and Phase 10's
-  `CarouselImages`) + 1 English-only `ContentCalendar`. A 30-day calendar
-  translated three ways over would be 90 near-duplicate rows for a
-  scheduling artifact, not customer-facing per-language copy — so it's
+- **"Market This Property" generates 34 assets per property**: 11 asset
+  types × 3 languages (33, including Phase 9's `Poster`, Phase 10's
+  `CarouselImages`, and Phase 11's `Brochure`) + 1 English-only
+  `ContentCalendar`. A 30-day calendar translated three ways over would be
+  90 near-duplicate rows for a scheduling artifact, not customer-facing
+  per-language copy — so it's
   English-only by design.
 - **Upsert, not append.** Calling generate again for a property updates
   the existing `MarketingAsset` row per (property, asset type, language)
@@ -722,11 +723,112 @@ the slide URLs live in `items` instead.
 Folded into `PropertyMarketingContentService`'s existing
 `PerLanguageAssetTypes` list exactly like `Poster` - a 10th per-language
 asset type, no new API endpoints, no `MarketingJobWorker` changes.
-"Market This Property" now produces **31 assets per property** (10 types ×
-3 languages + 1 English-only calendar), up from Phase 9's 28. Doesn't call
-`IAiContentService`, so an AI provider outage has no effect on it (same as
-Poster); failure messages are sanitized (a fixed generic string, never the
-raw exception).
+"Market This Property" now produces 31 assets per property (10 types ×
+3 languages + 1 English-only calendar), up from Phase 9's 28 - see Phase
+11 below for the further update to 34 with `Brochure` added.
+Doesn't call `IAiContentService`, so an AI provider outage has no effect
+on it (same as Poster); failure messages are sanitized (a fixed generic
+string, never the raw exception).
+
+## Brochure PDF (Phase 11)
+
+**Status: implemented, tested end-to-end.** "Market This Property" also
+renders a real, downloadable 2-page A4 brochure PDF per language - a cover
+page (photo + headline + price) and a details page (property facts,
+amenities, description, contact) - not an HTML file with a `.pdf`
+extension pretending to be one; verified via `pdftotext`/`pdftoppm`
+against the actual rendered output, and every test that checks a brochure
+downloads it and asserts the real `%PDF-` magic bytes.
+
+### Library choice and why
+
+`PDFsharp` (MIT licensed - no revenue-tier restriction, unlike the
+SixLabors split license governing the image renderers above), native
+.NET 8 target. Verified before adopting it that it can embed the bundled
+Noto fonts (via a custom `IFontResolver`) and draw JPEG images.
+
+### A real, two-layer bug found via live rendering (not caught by any unit test)
+
+1. **Complex-script (Indic) shaping.** `XGraphics.DrawString` maps each
+   Unicode codepoint to a glyph without applying the font's GSUB/GPOS
+   reordering rules Devanagari/Gujarati require (e.g. a pre-base vowel
+   sign must render *before* its consonant, even though it's encoded
+   *after* it). The PDF's extractable text layer was always correct
+   (verified with `pdftotext`), but the *rendered glyphs* were visibly
+   wrong for affected words. **Fix:** Gujarati/Hindi text is rasterized
+   via the same ImageSharp/SixLabors.Fonts renderer already verified
+   correct for Poster/CarouselImages, and embedded into the PDF as a PNG,
+   instead of drawn as native PDF text (`BrochureRenderingService.DrawText`).
+   English text still uses native PDF text (Latin has no reordering
+   issue, confirmed correct), so English brochures keep selectable/
+   searchable text; Gujarati/Hindi brochures trade that property for
+   correct rendering - a deliberate, documented tradeoff.
+2. **Known remaining limitation, disclosed rather than chased indefinitely:**
+   even after the fix above, some specific Devanagari conjunct/ligature
+   clusters formed with a virama (् - e.g. "र्" + a following consonant,
+   as in "प्रॉपर्टी") don't always shape perfectly under
+   `SixLabors.Fonts` 1.0.0 - a narrower, less severe residual issue than
+   the pervasive vowel-reordering bug the fix above resolves, verified via
+   `pdftoppm`-rendered output during development. Achieving full
+   HarfBuzz-quality Indic shaping would require either a newer
+   `SixLabors.Fonts` release (which pulls in the split-licensed
+   ImageSharp 3.x core, the exact tradeoff already rejected for Poster/
+   CarouselImages) or a different text-shaping stack entirely - out of
+   proportion to fix further for V1. Most Devanagari/Gujarati text renders
+   correctly; this is a disclosed, narrower gap, not a silently-accepted
+   broken feature.
+
+### Content and layout
+
+Cover page: cover photo (preferring the Phase 8 enhanced version) resized
+to fill, or a real rendered gradient if none exists yet (same fallback
+rule as Poster/CarouselImages) - transaction badge, BHK/property-type
+headline, price (`IndianCurrencyFormatter`, Latin/digits regardless of
+language, same rule as everywhere else), locality/city. Details page:
+labeled property facts (area, BHK, furnishing, possession, RERA, builder -
+each only shown when the underlying field is actually set, never
+invented), amenities, and `Property.Description` - the agent's own
+free-text field, not the AI-generated `MarketingAsset` text, so this
+renderer has no ordering dependency on another asset having already been
+generated this call (self-contained, like every other renderer here) -
+and a footer: "Listed by {Organization.Name}", the caller's real,
+authenticated organization, never a fabricated agent.
+
+### Resilience and failure handling
+
+A cover photo that fails to decode falls back to the gradient cover page
+rather than failing the whole brochure (`NormalizeToJpegAsync` catches the
+decode exception and returns null) - the same per-photo resilience
+`CarouselImages` has, stronger than `Poster`'s hard failure on a bad cover.
+Verified by the corrupt-cover-photo test asserting Brochure still
+completes while Poster fails. Failure messages are sanitized (a fixed
+generic string, never the raw exception).
+
+### A second real bug found via testing: file storage path resolution
+
+`LocalFileStorageService` resolved a relative `Storage:LocalBasePath`
+against the *process's current working directory*, while
+`Program.cs`'s `app.UseStaticFiles` (which serves those files back out at
+`/uploads`) correctly resolves it against `IHostEnvironment.ContentRootPath`.
+Those only coincided by chance when the API happens to be launched with
+its CWD set to its own project directory (true for `dotnet run` from
+`RealEstateAI.Api/`, false for the integration test host, whose CWD is
+`RealEstateAI.Tests/bin/.../` - and potentially false for other real
+deployment setups too, e.g. a systemd unit or container `ENTRYPOINT`
+that doesn't set `WorkingDirectory`). No earlier test had actually
+round-tripped a file through `GET /uploads/...` to catch this - Phase 11's
+brochure test was the first to fetch a stored file back and assert on the
+response, immediately surfacing a 404. Fixed by rooting
+`LocalFileStorageService` against `ContentRootPath` too, matching
+`Program.cs` exactly - a real production correctness fix, not brochure-
+specific, that happened to only be caught now. See
+[STORAGE.md](STORAGE.md).
+
+### Orchestration
+
+Folded into the same `PerLanguageAssetTypes` list - an 11th per-language
+asset type. "Market This Property" now produces **34 assets per property**
+(11 types × 3 languages + 1 English-only calendar), up from Phase 10's 31.
 
 ## Cost tracking
 

@@ -79,6 +79,7 @@ public class S3FileStorageService : IFileStorageService
         "image/jpeg" => ".jpg",
         "image/png" => ".png",
         "image/webp" => ".webp",
-        _ => throw new ArgumentOutOfRangeException(nameof(contentType), contentType, "Unsupported image content type."),
+        "application/pdf" => ".pdf", // Phase 11 brochure output
+        _ => throw new ArgumentOutOfRangeException(nameof(contentType), contentType, "Unsupported content type."),
     };
 }

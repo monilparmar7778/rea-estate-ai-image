@@ -59,7 +59,7 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var assets = await response.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
-        assets.Should().HaveCount(31); // 10 per-language types (incl. Poster, CarouselImages) x 3 languages + 1 English-only calendar
+        assets.Should().HaveCount(34); // 11 per-language types (incl. Poster, CarouselImages, Brochure) x 3 languages + 1 English-only calendar
         assets!.Should().OnlyContain(a => a.Status == MarketingAssetStatus.Completed);
         assets!.Select(a => a.Language).Distinct().Should().BeEquivalentTo(new[] { ContentLanguage.English, ContentLanguage.Gujarati, ContentLanguage.Hindi });
         assets.Should().ContainSingle(a => a.AssetType == MarketingAssetType.ContentCalendar);
@@ -76,7 +76,7 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
             new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
 
         var assets = await response.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
-        assets.Should().HaveCount(11); // 10 English (incl. Poster, CarouselImages) + 1 calendar
+        assets.Should().HaveCount(12); // 11 English (incl. Poster, CarouselImages, Brochure) + 1 calendar
         assets!.Should().OnlyContain(a => a.Language == ContentLanguage.English);
     }
 
@@ -129,7 +129,7 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
 
         listResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         var assets = await listResponse.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
-        assets.Should().HaveCount(11);
+        assets.Should().HaveCount(12);
     }
 
     [Fact]
@@ -240,6 +240,49 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
+    public async Task Generate_IncludesARealTwoPagePdfBrochurePerLanguage_EvenWithoutAnyPhotoUploaded()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/content/generate", new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var assets = await response.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
+
+        var brochure = assets!.Single(a => a.AssetType == MarketingAssetType.Brochure);
+        brochure.Status.Should().Be(MarketingAssetStatus.Completed);
+        brochure.TextContent.Should().BeNull();
+        brochure.FileUrl.Should().NotBeNullOrEmpty();
+        brochure.FileUrl.Should().EndWith(".pdf");
+
+        // Not a fake file with a .pdf extension - download it and confirm
+        // it's a genuine, real PDF document.
+        var pdfResponse = await client.GetAsync(brochure.FileUrl);
+        pdfResponse.StatusCode.Should().Be(HttpStatusCode.OK, $"fetching {brochure.FileUrl} should succeed");
+        pdfResponse.Content.Headers.ContentType!.MediaType.Should().Be("application/pdf");
+        var pdfBytes = await pdfResponse.Content.ReadAsByteArrayAsync();
+        pdfBytes.Should().NotBeEmpty();
+        System.Text.Encoding.ASCII.GetString(pdfBytes, 0, 5).Should().Be("%PDF-");
+    }
+
+    [Fact]
+    public async Task Regenerate_OnBrochureAsset_ProducesAFreshFileAtTheSameAssetId()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
+        var genResponse = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/content/generate", new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var assets = await genResponse.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
+        var original = assets!.Single(a => a.AssetType == MarketingAssetType.Brochure);
+
+        var regenResponse = await client.PostAsync($"/api/content/{original.Id}/regenerate", null);
+
+        regenResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var regenerated = await regenResponse.Content.ReadFromJsonAsync<MarketingAssetDto>(JsonOptions);
+        regenerated!.Id.Should().Be(original.Id);
+        regenerated.Status.Should().Be(MarketingAssetStatus.Completed);
+        regenerated.FileUrl.Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
     public async Task Regenerate_OnPosterAsset_ProducesANewFileAtTheSameAssetId()
     {
         var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
@@ -290,9 +333,19 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
         carousel.Status.Should().Be(MarketingAssetStatus.Completed);
         carousel.Items.Should().HaveCount(5);
 
+        // Brochure is resilient the same way - a cover photo that can't be
+        // decoded falls back to a gradient cover page rather than failing
+        // the whole PDF (see BrochureRenderingService.NormalizeToJpegAsync).
+        var brochure = assets!.Single(a => a.AssetType == MarketingAssetType.Brochure);
+        brochure.Status.Should().Be(MarketingAssetStatus.Completed);
+        brochure.FileUrl.Should().NotBeNullOrEmpty();
+
         // One asset failing never aborts the batch - the AI text assets
         // succeed regardless (unrelated to the corrupt photo).
-        var others = assets!.Where(a => a.AssetType != MarketingAssetType.Poster && a.AssetType != MarketingAssetType.CarouselImages).ToList();
+        var others = assets!.Where(a =>
+            a.AssetType != MarketingAssetType.Poster &&
+            a.AssetType != MarketingAssetType.CarouselImages &&
+            a.AssetType != MarketingAssetType.Brochure).ToList();
         others.Should().OnlyContain(a => a.Status == MarketingAssetStatus.Completed);
     }
 

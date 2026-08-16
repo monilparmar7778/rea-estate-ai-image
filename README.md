@@ -30,7 +30,8 @@ check before relying on it.**
 | 8 | Image Enhancement (auto photo enhancement via classic image processing, wired into both the photo manager UI and the Marketing Job Engine's `PreparingImages` step) | ✅ Done, tested end-to-end |
 | 9 | Poster Generator (renders a real price/BHK/location poster image per language from the cover photo, via classic image composition + bundled Gujarati/Hindi/Latin fonts; folded into the existing "Market This Property" flow as a 9th per-language asset type) | ✅ Done, tested end-to-end |
 | 10 | Instagram Carousel Generator (renders a real 5-slide square carousel per language - hero/price/location/amenities/CTA - cycling through the property's photos with a gradient fallback; a 10th per-language asset type, separate from the Phase 5 caption-text `Carousel`) | ✅ Done, tested end-to-end |
-| 11+ | Brochure PDF, reel video, credits, billing, admin, analytics | 🚧 Not started |
+| 11 | Brochure PDF (renders a real, downloadable 2-page A4 PDF per language - cover photo + price/BHK/location, then property details/amenities/description/"Listed by {Organization}" - via PDFsharp; Gujarati/Hindi text is rasterized through the same verified image-text renderer to correctly shape Devanagari/Gujarati) | ✅ Done, tested end-to-end |
+| 12+ | Reel video, credits, billing, admin, analytics | 🚧 Not started |
 
 Everything marked ✅ has been built for real, compiled, and verified against
 a live Postgres database (not mocked out) — see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)

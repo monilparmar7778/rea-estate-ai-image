@@ -3,7 +3,7 @@ export type ContentLanguage = 'English' | 'Gujarati' | 'Hindi';
 export type MarketingAssetType =
   | 'Description' | 'ShortDescription' | 'SeoDescription' | 'InstagramCaption'
   | 'FacebookPost' | 'WhatsAppMessage' | 'Carousel' | 'ReelScript' | 'ContentCalendar' | 'Poster'
-  | 'CarouselImages';
+  | 'CarouselImages' | 'Brochure';
 
 export type MarketingAssetStatus = 'Queued' | 'Processing' | 'Completed' | 'Failed';
 
@@ -43,6 +43,7 @@ export const ASSET_TYPE_LABELS: Record<MarketingAssetType, string> = {
   ContentCalendar: '30-Day Content Calendar',
   Poster: 'Poster',
   CarouselImages: 'Instagram Carousel',
+  Brochure: 'Brochure PDF',
 };
 
 export const LANGUAGE_LABELS: Record<ContentLanguage, string> = {

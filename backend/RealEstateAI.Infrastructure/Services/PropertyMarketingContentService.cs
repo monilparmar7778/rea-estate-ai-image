@@ -39,6 +39,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         MarketingAssetType.ReelScript,
         MarketingAssetType.Poster,
         MarketingAssetType.CarouselImages,
+        MarketingAssetType.Brochure,
     };
 
     /// <summary>Never a raw exception message - same sanitization rule as image enhancement/job failures.</summary>
@@ -47,11 +48,15 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
     /// <summary>Never a raw exception message - same rule as poster generation.</summary>
     private const string GenericCarouselImagesFailureMessage = "Carousel image generation failed. Please try again.";
 
+    /// <summary>Never a raw exception message - same rule as poster generation.</summary>
+    private const string GenericBrochureFailureMessage = "Brochure generation failed. Please try again.";
+
     private readonly IApplicationDbContext _db;
     private readonly IAiContentService _ai;
     private readonly IFileStorageService _fileStorage;
     private readonly IPosterRenderingService _posterRenderer;
     private readonly ICarouselRenderingService _carouselRenderer;
+    private readonly IBrochureRenderingService _brochureRenderer;
     private readonly ILogger<PropertyMarketingContentService> _logger;
 
     public PropertyMarketingContentService(
@@ -60,6 +65,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         IFileStorageService fileStorage,
         IPosterRenderingService posterRenderer,
         ICarouselRenderingService carouselRenderer,
+        IBrochureRenderingService brochureRenderer,
         ILogger<PropertyMarketingContentService> logger)
     {
         _db = db;
@@ -67,6 +73,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         _fileStorage = fileStorage;
         _posterRenderer = posterRenderer;
         _carouselRenderer = carouselRenderer;
+        _brochureRenderer = brochureRenderer;
         _logger = logger;
     }
 
@@ -76,6 +83,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         var property = await _db.Properties
             .Include(p => p.Amenities)
             .Include(p => p.Images)
+            .Include(p => p.Organization)
             .FirstOrDefaultAsync(p => p.Id == propertyId && p.OrganizationId == organizationId, ct);
 
         if (property is null)
@@ -152,6 +160,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             .Include(a => a.Items)
             .Include(a => a.Property).ThenInclude(p => p.Amenities)
             .Include(a => a.Property).ThenInclude(p => p.Images)
+            .Include(a => a.Property).ThenInclude(p => p.Organization)
             .FirstOrDefaultAsync(a => a.Id == assetId && a.OrganizationId == organizationId, ct);
 
         if (asset is null)
@@ -221,6 +230,12 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         if (asset.AssetType == MarketingAssetType.CarouselImages)
         {
             await RenderCarouselImagesAsync(asset, context, property, ct);
+            return;
+        }
+
+        if (asset.AssetType == MarketingAssetType.Brochure)
+        {
+            await RenderBrochureAsync(asset, context, property, ct);
             return;
         }
 
@@ -377,6 +392,59 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             {
                 await stream.DisposeAsync();
             }
+        }
+    }
+
+    /// <summary>
+    /// Renders the brochure PDF and saves it via IFileStorageService,
+    /// pointing FileUrl at the result - same single-file pattern as
+    /// RenderPosterAsync. Uses Property.Description (the agent's own
+    /// free-text field) directly rather than the AI-generated Description
+    /// asset, so this has no ordering dependency on another asset having
+    /// already been generated this call - same self-contained design as
+    /// every other renderer in this service.
+    /// </summary>
+    private async Task RenderBrochureAsync(MarketingAsset asset, PropertyContentContext context, Property property, CancellationToken ct)
+    {
+        asset.Status = MarketingAssetStatus.Processing;
+
+        try
+        {
+            var cover = property.Images.FirstOrDefault(i => i.IsCover) ?? property.Images.MinBy(i => i.DisplayOrder);
+
+            Stream? coverStream = null;
+            if (cover is not null)
+            {
+                var storageKey = cover.ProcessedStorageKey ?? cover.StorageKey;
+                coverStream = await _fileStorage.OpenReadAsync(storageKey, ct);
+            }
+
+            byte[] pdfBytes;
+            try
+            {
+                pdfBytes = await _brochureRenderer.RenderAsync(
+                    context, property.Description, property.Organization.Name, asset.Language, coverStream, ct);
+            }
+            finally
+            {
+                if (coverStream is not null)
+                {
+                    await coverStream.DisposeAsync();
+                }
+            }
+
+            await using var contentStream = new MemoryStream(pdfBytes);
+            var stored = await _fileStorage.SaveAsync(contentStream, "brochure", "application/pdf", ct);
+
+            asset.FileUrl = stored.Url;
+            asset.ErrorMessage = null;
+            asset.Status = MarketingAssetStatus.Completed;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Brochure generation failed for MarketingAsset {AssetId}", asset.Id);
+            asset.Status = MarketingAssetStatus.Failed;
+            asset.ErrorMessage = GenericBrochureFailureMessage;
         }
     }
 

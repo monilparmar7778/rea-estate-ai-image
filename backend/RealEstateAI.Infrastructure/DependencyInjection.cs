@@ -9,6 +9,7 @@ using RealEstateAI.Application.Features.Content;
 using RealEstateAI.Application.Features.MarketingJobs;
 using RealEstateAI.Application.Features.Properties;
 using RealEstateAI.Infrastructure.Ai;
+using RealEstateAI.Infrastructure.Documents;
 using RealEstateAI.Infrastructure.Images;
 using RealEstateAI.Infrastructure.Jobs;
 using RealEstateAI.Infrastructure.Persistence;
@@ -54,6 +55,10 @@ public static class DependencyInjection
         // Instagram Carousel Generator (Phase 10) - same reasoning; shares
         // the same bundled fonts (PosterFonts) as the poster renderer.
         services.AddSingleton<ICarouselRenderingService, CarouselRenderingService>();
+
+        // Brochure PDF Generator (Phase 11) - same reasoning: stateless
+        // rendering, no external credentials.
+        services.AddSingleton<IBrochureRenderingService, BrochureRenderingService>();
 
         // Marketing Job Engine (Phase 7) - in-process bounded queue +
         // background worker, no external broker. See docs/AI.md's

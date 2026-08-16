@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using RealEstateAI.Application.Common.Interfaces;
 
@@ -10,10 +11,27 @@ namespace RealEstateAI.Infrastructure.Storage;
 public class LocalFileStorageService : IFileStorageService
 {
     private readonly StorageSettings _settings;
+    private readonly string _rootedBasePath;
 
-    public LocalFileStorageService(IOptions<StorageSettings> settings)
+    public LocalFileStorageService(IOptions<StorageSettings> settings, IHostEnvironment environment)
     {
         _settings = settings.Value;
+
+        // A real bug found via a test that actually round-tripped a file
+        // through GET /uploads/... (no earlier test did): a relative
+        // LocalBasePath resolved against the process's *current working
+        // directory* here, but Program.cs's app.UseStaticFiles serves from
+        // ContentRootPath - those only coincide when the process happens to
+        // be launched with its CWD set to the project directory (true for
+        // `dotnet run` from RealEstateAI.Api/, false for the test host,
+        // whose CWD is RealEstateAI.Tests/bin/.../ - and potentially false
+        // in other real deployment setups too, e.g. a systemd unit or
+        // container ENTRYPOINT that doesn't set WorkingDirectory). Rooting
+        // against ContentRootPath here, matching Program.cs exactly, fixes
+        // both cases the same way.
+        _rootedBasePath = Path.IsPathRooted(_settings.LocalBasePath)
+            ? _settings.LocalBasePath
+            : Path.Combine(environment.ContentRootPath, _settings.LocalBasePath);
     }
 
     public async Task<StoredFile> SaveAsync(Stream content, string originalFileName, string contentType, CancellationToken ct = default)
@@ -29,7 +47,7 @@ public class LocalFileStorageService : IFileStorageService
             DateTime.UtcNow.ToString("MM"),
             $"{Guid.NewGuid():N}{extension}");
 
-        var fullPath = Path.Combine(_settings.LocalBasePath, relativePath);
+        var fullPath = Path.Combine(_rootedBasePath, relativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
 
         await using (var fileStream = File.Create(fullPath))
@@ -45,7 +63,7 @@ public class LocalFileStorageService : IFileStorageService
 
     public Task DeleteAsync(string storageKey, CancellationToken ct = default)
     {
-        var fullPath = Path.Combine(_settings.LocalBasePath, storageKey);
+        var fullPath = Path.Combine(_rootedBasePath, storageKey);
         if (File.Exists(fullPath))
         {
             File.Delete(fullPath);
@@ -56,7 +74,7 @@ public class LocalFileStorageService : IFileStorageService
 
     public async Task<Stream> OpenReadAsync(string storageKey, CancellationToken ct = default)
     {
-        var fullPath = Path.Combine(_settings.LocalBasePath, storageKey);
+        var fullPath = Path.Combine(_rootedBasePath, storageKey);
         var buffer = new MemoryStream();
         await using (var fileStream = File.OpenRead(fullPath))
         {
@@ -72,6 +90,7 @@ public class LocalFileStorageService : IFileStorageService
         "image/jpeg" => ".jpg",
         "image/png" => ".png",
         "image/webp" => ".webp",
-        _ => throw new ArgumentOutOfRangeException(nameof(contentType), contentType, "Unsupported image content type."),
+        "application/pdf" => ".pdf", // Phase 11 brochure output
+        _ => throw new ArgumentOutOfRangeException(nameof(contentType), contentType, "Unsupported content type."),
     };
 }
