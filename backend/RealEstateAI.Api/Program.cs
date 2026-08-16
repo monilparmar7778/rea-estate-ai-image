@@ -6,6 +6,7 @@ using RealEstateAI.Api.Middleware;
 using RealEstateAI.Application;
 using RealEstateAI.Infrastructure;
 using RealEstateAI.Infrastructure.Persistence;
+using RealEstateAI.Infrastructure.RealTime;
 using RealEstateAI.Infrastructure.Services;
 using RealEstateAI.Infrastructure.Storage;
 using Serilog;
@@ -79,9 +80,30 @@ builder.Services.AddAuthentication(options =>
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.Secret)),
         ClockSkew = TimeSpan.FromSeconds(30),
     };
+
+    // SignalR's browser client can't set an Authorization header on the
+    // WebSocket/SSE handshake, so it sends the token as "?access_token=..."
+    // instead - accept that form only for the hub path, never for regular
+    // REST calls (which must keep using the Authorization header).
+    options.Events = new JwtBearerEvents
+    {
+        OnMessageReceived = context =>
+        {
+            var accessToken = context.Request.Query["access_token"];
+            var path = context.HttpContext.Request.Path;
+            if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
+            {
+                context.Token = accessToken;
+            }
+
+            return Task.CompletedTask;
+        },
+    };
 });
 
 builder.Services.AddAuthorization();
+
+builder.Services.AddSignalR();
 
 builder.Services.AddCors(options =>
 {
@@ -134,6 +156,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<MarketingJobHub>("/hubs/marketing-jobs");
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy", timestampUtc = DateTime.UtcNow }))
     .WithName("Health")

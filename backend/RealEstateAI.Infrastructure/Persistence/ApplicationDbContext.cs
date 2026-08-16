@@ -22,6 +22,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<MarketingAsset> MarketingAssets => Set<MarketingAsset>();
     public DbSet<ContentItem> ContentItems => Set<ContentItem>();
     public DbSet<AiGeneration> AiGenerations => Set<AiGeneration>();
+    public DbSet<MarketingJob> MarketingJobs => Set<MarketingJob>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -58,4 +59,6 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
         return base.SaveChangesAsync(cancellationToken);
     }
+
+    public void ClearTracking() => ChangeTracker.Clear();
 }

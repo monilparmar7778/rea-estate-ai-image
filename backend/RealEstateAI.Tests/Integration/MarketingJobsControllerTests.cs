@@ -1,0 +1,248 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using FluentAssertions;
+using RealEstateAI.Application.Features.Auth;
+using RealEstateAI.Application.Features.MarketingJobs;
+using RealEstateAI.Application.Features.Properties;
+using RealEstateAI.Domain.Enums;
+using Xunit;
+
+namespace RealEstateAI.Tests.Integration;
+
+public class MarketingJobsControllerTests : IClassFixture<CustomWebApplicationFactory>
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    private readonly CustomWebApplicationFactory _factory;
+
+    public MarketingJobsControllerTests(CustomWebApplicationFactory factory)
+    {
+        _factory = factory;
+    }
+
+    private async Task<(HttpClient client, Guid propertyId)> RegisterAgencyWithPropertyAsync(string agencyName)
+    {
+        var client = _factory.CreateClient();
+        var register = new RegisterRequest(
+            $"agent-{Guid.NewGuid():N}@ahmedabadproperty.test", "Passw0rd123", "Ravi", "Patel",
+            "+919876543210", $"{agencyName} {Guid.NewGuid():N}");
+
+        var registerResponse = await client.PostAsJsonAsync("/api/auth/register", register);
+        var auth = await registerResponse.Content.ReadFromJsonAsync<AuthResponse>();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth!.AccessToken);
+
+        var propertyRequest = new UpsertPropertyRequest(
+            Title: "3 BHK Premium Apartment", PropertyType: PropertyType.Apartment, TransactionType: TransactionType.Sale,
+            Bhk: 3, Price: 12_500_000m, Area: 1650m, AreaUnit: AreaUnit.SqFt, City: "Ahmedabad", Locality: "Satellite",
+            Address: null, Description: null, Furnishing: null, Floor: null, TotalFloors: null,
+            Bedrooms: null, Bathrooms: null, Parking: null, ReraNumber: null, BuilderName: null,
+            PossessionDate: null, Status: PropertyStatus.Active, Amenities: null);
+
+        var propertyResponse = await client.PostAsJsonAsync("/api/properties", propertyRequest, JsonOptions);
+        var property = await propertyResponse.Content.ReadFromJsonAsync<PropertyDto>(JsonOptions);
+
+        return (client, property!.Id);
+    }
+
+    private static async Task<MarketingJobDto> WaitForTerminalStatusAsync(HttpClient client, Guid jobId, TimeSpan? timeout = null)
+    {
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(10));
+        while (DateTime.UtcNow < deadline)
+        {
+            var response = await client.GetAsync($"/api/marketing-jobs/{jobId}");
+            var job = await response.Content.ReadFromJsonAsync<MarketingJobDto>(JsonOptions);
+            if (job!.Status is MarketingJobStatus.Completed or MarketingJobStatus.Failed or MarketingJobStatus.Cancelled)
+            {
+                return job;
+            }
+
+            await Task.Delay(100);
+        }
+
+        throw new TimeoutException($"Marketing job {jobId} did not reach a terminal status within the timeout.");
+    }
+
+    [Fact]
+    public async Task Create_ForValidProperty_ReturnsQueuedJob()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Job Agency");
+
+        var response = await client.PostAsJsonAsync($"/api/properties/{propertyId}/marketing-jobs", new CreateMarketingJobRequest(null), JsonOptions);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var job = await response.Content.ReadFromJsonAsync<MarketingJobDto>(JsonOptions);
+        job!.PropertyId.Should().Be(propertyId);
+        job.Status.Should().BeOneOf(MarketingJobStatus.Queued, MarketingJobStatus.Processing);
+        job.ProgressPercentage.Should().BeLessThan(100);
+        job.RetryCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Create_ForNonexistentProperty_ReturnsNotFound()
+    {
+        var (client, _) = await RegisterAgencyWithPropertyAsync("Job Agency");
+
+        var response = await client.PostAsJsonAsync($"/api/properties/{Guid.NewGuid()}/marketing-jobs", new CreateMarketingJobRequest(null), JsonOptions);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Create_WithoutAuth_ReturnsUnauthorized()
+    {
+        var (_, propertyId) = await RegisterAgencyWithPropertyAsync("Job Agency");
+        var anonymousClient = _factory.CreateClient();
+
+        var response = await anonymousClient.PostAsJsonAsync($"/api/properties/{propertyId}/marketing-jobs", new CreateMarketingJobRequest(null), JsonOptions);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Create_CalledTwiceInQuickSuccession_ReturnsTheSameJob()
+    {
+        // Idempotency: repeated "Market This Property" clicks must not pile
+        // up duplicate jobs while one is already Queued/Processing - see
+        // docs/AI.md's "Duplicate job behavior".
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Job Agency");
+
+        var first = await client.PostAsJsonAsync($"/api/properties/{propertyId}/marketing-jobs", new CreateMarketingJobRequest(null), JsonOptions);
+        var second = await client.PostAsJsonAsync($"/api/properties/{propertyId}/marketing-jobs", new CreateMarketingJobRequest(null), JsonOptions);
+
+        var firstJob = await first.Content.ReadFromJsonAsync<MarketingJobDto>(JsonOptions);
+        var secondJob = await second.Content.ReadFromJsonAsync<MarketingJobDto>(JsonOptions);
+
+        secondJob!.Id.Should().Be(firstJob!.Id);
+    }
+
+    [Fact]
+    public async Task Job_EventuallyCompletes_WithRealProgressAndGeneratesMarketingContent()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Job Agency");
+
+        var createResponse = await client.PostAsJsonAsync($"/api/properties/{propertyId}/marketing-jobs", new CreateMarketingJobRequest(null), JsonOptions);
+        var created = await createResponse.Content.ReadFromJsonAsync<MarketingJobDto>(JsonOptions);
+
+        var finalJob = await WaitForTerminalStatusAsync(client, created!.Id);
+
+        finalJob.Status.Should().Be(MarketingJobStatus.Completed);
+        finalJob.ProgressPercentage.Should().Be(100);
+        finalJob.StartedAt.Should().NotBeNull();
+        finalJob.CompletedAt.Should().NotBeNull();
+        finalJob.CompletedAt.Should().BeOnOrAfter(finalJob.StartedAt!.Value); // real elapsed time, not a fake instantaneous jump
+
+        // The job actually did the Phase 5 work, not just flipped a status flag.
+        var contentResponse = await client.GetAsync($"/api/properties/{propertyId}/content");
+        var assets = await contentResponse.Content.ReadFromJsonAsync<List<object>>();
+        assets.Should().HaveCount(25);
+    }
+
+    [Fact]
+    public async Task GetById_ForMissingJob_ReturnsNotFound()
+    {
+        var (client, _) = await RegisterAgencyWithPropertyAsync("Job Agency");
+
+        var response = await client.GetAsync($"/api/marketing-jobs/{Guid.NewGuid()}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task ListForProperty_ReturnsCreatedJobs()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Job Agency");
+        await client.PostAsJsonAsync($"/api/properties/{propertyId}/marketing-jobs", new CreateMarketingJobRequest(null), JsonOptions);
+
+        var response = await client.GetAsync($"/api/properties/{propertyId}/marketing-jobs");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var jobs = await response.Content.ReadFromJsonAsync<List<MarketingJobDto>>(JsonOptions);
+        jobs.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Cancel_QueuedOrProcessingJob_SetsCancelledAndStopsProgressing()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Job Agency");
+        var createResponse = await client.PostAsJsonAsync($"/api/properties/{propertyId}/marketing-jobs", new CreateMarketingJobRequest(null), JsonOptions);
+        var created = await createResponse.Content.ReadFromJsonAsync<MarketingJobDto>(JsonOptions);
+
+        var cancelResponse = await client.PostAsync($"/api/marketing-jobs/{created!.Id}/cancel", null);
+
+        cancelResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var cancelled = await cancelResponse.Content.ReadFromJsonAsync<MarketingJobDto>(JsonOptions);
+        cancelled!.Status.Should().Be(MarketingJobStatus.Cancelled);
+
+        // Give the worker a moment in case it was mid-flight, then confirm
+        // it respected the cancellation instead of overwriting it back to Completed.
+        await Task.Delay(500);
+        var afterResponse = await client.GetAsync($"/api/marketing-jobs/{created.Id}");
+        var after = await afterResponse.Content.ReadFromJsonAsync<MarketingJobDto>(JsonOptions);
+        after!.Status.Should().Be(MarketingJobStatus.Cancelled);
+    }
+
+    [Fact]
+    public async Task Cancel_AlreadyCompletedJob_ReturnsError()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Job Agency");
+        var createResponse = await client.PostAsJsonAsync($"/api/properties/{propertyId}/marketing-jobs", new CreateMarketingJobRequest(null), JsonOptions);
+        var created = await createResponse.Content.ReadFromJsonAsync<MarketingJobDto>(JsonOptions);
+        await WaitForTerminalStatusAsync(client, created!.Id);
+
+        var cancelResponse = await client.PostAsync($"/api/marketing-jobs/{created.Id}/cancel", null);
+
+        cancelResponse.StatusCode.Should().Be(HttpStatusCode.NotFound); // Result.Failure maps to 404 in this controller, matching ContentController's convention
+    }
+
+    [Fact]
+    public async Task Retry_OnNonFailedJob_ReturnsError()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Job Agency");
+        var createResponse = await client.PostAsJsonAsync($"/api/properties/{propertyId}/marketing-jobs", new CreateMarketingJobRequest(null), JsonOptions);
+        var created = await createResponse.Content.ReadFromJsonAsync<MarketingJobDto>(JsonOptions);
+        await WaitForTerminalStatusAsync(client, created!.Id); // completes successfully with Mock provider
+
+        var retryResponse = await client.PostAsync($"/api/marketing-jobs/{created.Id}/retry", null);
+
+        retryResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task ApiResponses_SerializeStatusAndStepAsReadableStrings_NotRawIntegers()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Job Agency");
+
+        var response = await client.PostAsJsonAsync($"/api/properties/{propertyId}/marketing-jobs", new CreateMarketingJobRequest(null), JsonOptions);
+        var body = await response.Content.ReadAsStringAsync();
+
+        body.Should().MatchRegex("\"status\"\\s*:\\s*\"(Queued|Processing)\"");
+        body.Should().NotMatchRegex("\"status\"\\s*:\\s*[0-9]");
+    }
+
+    [Fact]
+    public async Task CrossOrganizationJobAccess_IsAlwaysRejected()
+    {
+        var (clientA, _) = await RegisterAgencyWithPropertyAsync("Agency A");
+        var (clientB, propertyBId) = await RegisterAgencyWithPropertyAsync("Agency B");
+
+        var createResponse = await clientB.PostAsJsonAsync($"/api/properties/{propertyBId}/marketing-jobs", new CreateMarketingJobRequest(null), JsonOptions);
+        var jobB = await createResponse.Content.ReadFromJsonAsync<MarketingJobDto>(JsonOptions);
+
+        (await clientA.GetAsync($"/api/marketing-jobs/{jobB!.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await clientA.PostAsync($"/api/marketing-jobs/{jobB.Id}/cancel", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await clientA.PostAsync($"/api/marketing-jobs/{jobB.Id}/retry", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await clientA.GetAsync($"/api/properties/{propertyBId}/marketing-jobs")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await clientA.PostAsJsonAsync($"/api/properties/{propertyBId}/marketing-jobs", new CreateMarketingJobRequest(null), JsonOptions))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // B's job is untouched by A's attempts.
+        var stillOwned = await clientB.GetAsync($"/api/marketing-jobs/{jobB.Id}");
+        stillOwned.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+}

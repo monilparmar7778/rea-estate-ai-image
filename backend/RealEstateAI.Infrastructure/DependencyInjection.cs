@@ -6,9 +6,12 @@ using Microsoft.Extensions.Logging;
 using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Features.Auth;
 using RealEstateAI.Application.Features.Content;
+using RealEstateAI.Application.Features.MarketingJobs;
 using RealEstateAI.Application.Features.Properties;
 using RealEstateAI.Infrastructure.Ai;
+using RealEstateAI.Infrastructure.Jobs;
 using RealEstateAI.Infrastructure.Persistence;
+using RealEstateAI.Infrastructure.RealTime;
 using RealEstateAI.Infrastructure.Services;
 using RealEstateAI.Infrastructure.Storage;
 
@@ -36,6 +39,15 @@ public static class DependencyInjection
         services.AddScoped<IPropertyService, PropertyService>();
         services.AddScoped<IPropertyImageService, PropertyImageService>();
         services.AddScoped<IPropertyMarketingContentService, PropertyMarketingContentService>();
+
+        // Marketing Job Engine (Phase 7) - in-process bounded queue +
+        // background worker, no external broker. See docs/AI.md's
+        // "Marketing Job Engine" section for the full architecture and its
+        // V1 limitations (jobs don't survive an app restart).
+        services.AddSingleton<IMarketingJobQueue, MarketingJobQueue>();
+        services.AddScoped<IMarketingJobNotifier, MarketingJobNotifier>();
+        services.AddScoped<IMarketingJobService, MarketingJobService>();
+        services.AddHostedService<MarketingJobWorker>();
 
         // Stateless lookup table - safe as a singleton, and shared by both
         // AI providers plus anything else that needs language metadata.

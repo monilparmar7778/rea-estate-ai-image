@@ -230,24 +230,186 @@ attempt — success or failure — to `AiGeneration`.
   rather than creating duplicates — the frontend's "Regenerate all" and
   repeated "Market This Property" clicks stay idempotent.
 - **The calendar is generated at most once per property, not once per
-  call.** The frontend calls `generate` three times in sequence (once per
-  language, so it can show real per-language progress — see "Frontend"
-  below); without this guard, the English-only calendar would be
-  needlessly regenerated on all three calls. It now regenerates only when
+  call.** `MarketingJobWorker` (Phase 7 — see below) calls `generate`
+  once per language in sequence, so it can report real per-language
+  progress; without this guard, the English-only calendar would be
+  needlessly regenerated on every call. It now regenerates only when
   English is among the languages requested that call, or when it doesn't
   exist yet.
 - **A failure generating one asset never aborts the batch.** Each asset's
   own `Status` (`Queued | Processing | Completed | Failed`) and
-  `ErrorMessage` reflect its own outcome; the HTTP call itself still
-  returns `200` with the full set of results. Verified by
+  `ErrorMessage` reflect its own outcome; `GenerateAsync` itself still
+  returns success with the full set of results. Verified by
   `ContentGenerationFailureTests`, which injects a provider that always
   throws and confirms every asset comes back `Failed` with a message,
-  never a `500`.
-- **No background job queue yet.** Generation runs synchronously within
-  the HTTP request (the Mock provider is instant; a future Gemini-backed
-  request for all 25 assets would have real, additive latency). Hangfire +
-  SignalR job progress is explicitly a later phase in the product spec —
-  documented here as a known gap, not silently absent.
+  never an unhandled exception. This is a different, narrower kind of
+  failure than a `MarketingJob` itself failing - see "Marketing Job
+  Engine" below for that distinction.
+- **Called directly by the API, and by the background worker.**
+  `ContentController`'s `/content/generate` endpoint still calls this
+  service directly and synchronously (instant with Mock, so fine for
+  manual/API use or regenerating a single asset); `MarketingJobWorker`
+  calls the exact same service for the orchestrated "Market This
+  Property" flow. No generation logic is duplicated between the two.
+
+## Marketing Job Engine (Phase 7)
+
+**Status: implemented, tested end-to-end.** "✨ Market This Property" no
+longer makes the HTTP request wait for generation - it creates a
+`MarketingJob`, returns immediately, and a background worker does the
+actual work while the frontend polls for progress.
+
+```
+HTTP request                 (POST /api/properties/{id}/marketing-jobs)
+    ↓
+MarketingJobsController      (org-scoped, never trusts a client-supplied org/user id)
+    ↓
+IMarketingJobService         (create-or-reuse, then enqueue)
+    ↓
+IMarketingJobQueue           (in-process, bounded)
+    ↓
+MarketingJobWorker           (BackgroundService, one instance, sequential)
+    ↓
+IPropertyMarketingContentService   (the exact same Phase 5 service - see above)
+    ↓
+MarketingAsset / ContentItem / AiGeneration   (persistence, unchanged from Phase 5)
+```
+
+### Domain model
+
+`MarketingJob` (`backend/RealEstateAI.Domain/Entities/MarketingJob.cs`):
+`Id`, `PropertyId`, `OrganizationId` (both real FKs, cascade-deleted with
+the property, same pattern as `MarketingAsset`), `CreatedByUserId` (a bare
+Guid, no FK - same "survive deletion" reasoning as `AiGeneration`'s soft
+references), `Status` (`MarketingJobStatus`), `CurrentStep`
+(`MarketingJobStep?`), `ProgressPercentage`, `RequestedLanguagesCsv`
+(comma-separated `ContentLanguage` names; `null` = the default set),
+`StartedAt`/`CompletedAt`/`FailedAt`, `ErrorMessage`, `RetryCount`.
+
+`MarketingJobStatus`: `Queued | Processing | Completed | Failed |
+Cancelled`. `MarketingJobStep` is a **forward-looking** vocabulary -
+`Preparing | GeneratingContent | PreparingImages | GeneratingPoster |
+GeneratingCarousel | GeneratingBrochure | GeneratingReel | Finalizing` -
+but Phase 7's worker only ever sets `Preparing`, `GeneratingContent`, or
+`Finalizing`. The image/poster/carousel/brochure/reel steps exist as enum
+members so later phases don't need a breaking API/DB change to add them,
+but are never reported as a job's current or completed step until those
+phases actually implement the work - a job never claims progress on work
+that didn't happen.
+
+### Real progress, not a fake timer
+
+Progress advances only after real work finishes:
+
+| Point | Progress |
+|---|---|
+| `Queued` | 0% |
+| `Preparing` (property loaded, job marked `Processing`) | 10% |
+| After each requested language's content is actually generated | `10 + (80/N) × i` for language `i` of `N` |
+| `Finalizing` | 90% |
+| `Completed` | 100% |
+
+For the default 3 languages that's roughly 10% → 33% → 57% → 80% → 90% →
+100%, each step gated on a real `IPropertyMarketingContentService.GenerateAsync`
+call actually returning. There is no `setInterval`/timer-based progress
+anywhere in this pipeline.
+
+### Duplicate job behavior (idempotency)
+
+`IMarketingJobService.CreateJobAsync` checks for an existing `Queued` or
+`Processing` job on the same property first, and returns that job instead
+of creating a new one if found - repeated "Market This Property" clicks
+(or a slow network causing the user to click twice) never pile up
+duplicate jobs. A property with a `Completed`/`Failed`/`Cancelled` most
+recent job gets a fresh new job on the next click, as expected. Verified
+by `Create_CalledTwiceInQuickSuccession_ReturnsTheSameJob`.
+
+### Queue and worker (in-process, not durable)
+
+`IMarketingJobQueue` / `MarketingJobQueue`
+(`backend/RealEstateAI.Infrastructure/Jobs/`) is a `System.Threading.Channels`
+bounded channel (capacity 200), **not** RabbitMQ/Kafka/Redis/Hangfire - no
+external broker, matching the project's "prefer simple architecture" rule.
+`TryEnqueue` never blocks; if the queue is genuinely full it returns
+`false` immediately rather than accumulating unbounded memory, and
+`CreateJobAsync` surfaces that as a clean `503` rather than a stuck row
+(see below).
+
+**Known V1 limitation, deliberately not solved here:** this queue is
+in-memory. A `Queued` or `Processing` job does **not** survive an
+application restart/deploy - there's no persistence/replay of the channel
+across a process boundary. A job stuck mid-flight from a restart has no
+automatic recovery; it would need to be manually retried (once retry
+support exists for non-`Failed` states) or the user re-clicks "Market This
+Property" to get a fresh job. This is an accepted, documented limitation
+for V1, not something silently pretended away - a durable queue is real
+infrastructure to add later if throughput/reliability needs outgrow it.
+
+`MarketingJobWorker` (`BackgroundService`) is the **single** consumer,
+registered exactly once (`AddHostedService<MarketingJobWorker>()`),
+processing the queue strictly sequentially in one `await foreach` loop.
+That sequential-single-worker design is what actually prevents two workers
+racing on the same job - not any locking inside `MarketingJobService`.
+Scaling to concurrent job execution later requires either multiple worker
+instances *with* real per-job locking added, or a durable queue with lease
+semantics; not attempted here.
+
+**A real concurrency bug found via testing, not hypothetical:** the
+worker holds one `DbContext` scope for a job's *entire* execution
+(`StartJobAsync` → `UpdateProgressAsync` × N → `CompleteJobAsync`). EF
+Core's identity map caches the tracked `MarketingJob` entity after the
+first read within that scope, so a concurrent `Cancel` request (a
+*different* request, with its *own* `DbContext`) writing `Status =
+Cancelled` to the database was invisible to the worker's stale in-memory
+copy - the worker's own final `CompleteJobAsync` write clobbered the
+cancellation back to `Completed`. `IApplicationDbContext.ClearTracking()`
+(wraps `ChangeTracker.Clear()`) is called at the start of every
+worker-facing method to force a fresh read every time. Caught by
+`Cancel_QueuedOrProcessingJob_SetsCancelledAndStopsProgressing` failing
+intermittently before the fix, passing consistently after.
+
+### Failure handling and retries
+
+A job-level failure (an actual unhandled exception from
+`IPropertyMarketingContentService.GenerateAsync`, or the property having
+been deleted mid-flight) is caught at two layers - inside
+`ExecuteJobAsync`'s own try/catch, and a second outer catch around the
+whole worker loop iteration - so one job's crash can never take the
+worker loop down with it (verified by
+`Worker_SurvivesAJobCrash_AndStillProcessesTheNextJob`, which crashes one
+job and confirms a second job for a different property still gets picked
+up and run). The stored/returned `ErrorMessage` is always a fixed, generic
+string ("Marketing content generation failed. Please try again.") - the
+real exception's type, message, and stack trace never reach the database
+or the API response; verified by
+`Job_WhenContentServiceThrows_EndsUpFailedWithSafeGenericMessage`
+asserting the stored message excludes the real exception text entirely.
+
+Retry (`POST /api/marketing-jobs/{id}/retry`) only applies to a `Failed`
+job, resets it to `Queued` in place (same job ID, `RetryCount` incremented),
+and re-enqueues it - capped at 3 retries
+(`MarketingJobService.MaxRetries`) to avoid an infinite retry loop; a 4th
+attempt returns a clean error instead.
+
+### Real-time contract (backend-complete; frontend uses polling in V1)
+
+`MarketingJobHub` (`backend/RealEstateAI.Infrastructure/RealTime/`) is a
+real SignalR hub mapped at `/hubs/marketing-jobs`, `[Authorize]`-protected,
+with `JoinPropertyGroup`/`LeavePropertyGroup` methods; `IMarketingJobNotifier`
+broadcasts a `"JobUpdated"` event (the same `MarketingJobDto` shape the
+REST API returns) to a property's group on every status/progress change.
+JWT auth for the hub's WebSocket/SSE connection (which can't set an
+`Authorization` header) is handled via `?access_token=` query string,
+accepted **only** for paths under `/hubs` (see `Program.cs`'s
+`OnMessageReceived` handler) - never for regular REST calls.
+
+The Angular frontend does **not** use this SignalR connection yet - it
+polls `GET /api/marketing-jobs/{id}` every 1.5s
+(`marketing-content.component.ts`'s `pollJob`), a deliberate V1 scope
+decision (a job typically finishes in well under a second with the Mock
+provider, so polling is simple and sufficient) rather than a limitation of
+the backend contract, which is complete and ready for a SignalR client to
+attach to whenever a later phase wires it up.
 
 ## Cost tracking
 

@@ -54,11 +54,12 @@ validation rules (file type, size, count limits).
 
 ### Marketing Content (`/api/properties/{propertyId}/content`, `/api/content/{id}`)
 
-Same org-scoping rules as Properties. Generation runs synchronously (no
-background job queue yet — see [AI.md](AI.md)); with the Mock provider
-(the dev default) this is effectively instant. See [AI.md](AI.md) for the
-provider architecture, factuality rules, and why the calendar is
-English-only.
+Same org-scoping rules as Properties. This endpoint itself still runs
+generation synchronously (fine for the Mock provider, or for regenerating
+a single asset); "✨ Market This Property" in the UI goes through the
+Marketing Jobs API below instead, which doesn't block the request. See
+[AI.md](AI.md) for the provider architecture, factuality rules, and why
+the calendar is English-only.
 
 | Method | Path | Description |
 |---|---|---|
@@ -67,6 +68,40 @@ English-only.
 | GET | `/content/{id}` | A single asset by ID. |
 | POST | `/content/{id}/regenerate` | Re-runs generation for just this one asset, in place (same ID). |
 | DELETE | `/content/{id}` | Deletes a single asset. |
+
+### Marketing Jobs (`/api/properties/{propertyId}/marketing-jobs`, `/api/marketing-jobs/{id}`)
+
+Same org-scoping rules as everything else. This is what "✨ Market This
+Property" actually calls — the request returns immediately with a
+`Queued`/`Processing` job; the frontend polls `GET /marketing-jobs/{id}`
+for progress. See [AI.md](AI.md)'s "Marketing Job Engine" section for the
+full architecture, progress model, and V1 limitations (in-process queue,
+not durable across restarts).
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/properties/{propertyId}/marketing-jobs` | Creates and enqueues a job, or returns the already-`Queued`/`Processing` job for this property if one exists (idempotent - see AI.md). Body: `{ "languages": [...] }`, same shape as content generation. |
+| GET | `/properties/{propertyId}/marketing-jobs` | Lists jobs for the property, newest first (capped at 20). |
+| GET | `/marketing-jobs/{id}` | A single job's current status/progress. |
+| POST | `/marketing-jobs/{id}/cancel` | Cancels a `Queued` or `Processing` job. `404` if it's already in a terminal state. |
+| POST | `/marketing-jobs/{id}/retry` | Re-queues a `Failed` job in place (same ID). Capped at 3 retries; a 4th attempt returns a clean error. |
+
+A job response looks like:
+
+```json
+{
+  "id": "...", "propertyId": "...", "status": "Processing",
+  "progressPercentage": 45, "currentStep": "GeneratingContent",
+  "requestedLanguages": null,
+  "createdAt": "...", "startedAt": "...", "completedAt": null, "failedAt": null,
+  "errorMessage": null, "retryCount": 0
+}
+```
+
+`status` and `currentStep` are always readable strings (`JsonStringEnumConverter`,
+same as every other enum in this API), never raw integers. `errorMessage`
+is always a safe, generic, pre-sanitized string when present — never a raw
+exception message or stack trace.
 
 **Language validation:** `languages` is typed as `ContentLanguage[]`, so an
 unrecognized *string* (e.g. `"French"`) is already rejected by ASP.NET

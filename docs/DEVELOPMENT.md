@@ -54,6 +54,16 @@ dotnet run
 # Health:  http://localhost:5299/health
 ```
 
+The Marketing Job background worker (`MarketingJobWorker`) starts
+automatically as part of this same process — there's no separate worker
+process to run. It's an in-process queue (see [AI.md](AI.md)'s "Marketing
+Job Engine"), so **restarting the API loses any `Queued`/`Processing` job**
+— if you restart mid-development while a job is in flight, just click
+"✨ Market This Property" again (or `POST` a new job) rather than expecting
+the old one to resume. The SignalR hub is available at
+`/hubs/marketing-jobs` (backend-complete; the frontend currently polls
+instead of connecting to it — see AI.md).
+
 ## Running the frontend
 
 ```bash

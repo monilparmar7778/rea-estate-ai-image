@@ -70,6 +70,13 @@ const EN = {
   'marketing.stageGujarati': 'Generating Gujarati content...',
   'marketing.stageHindi': 'Generating Hindi content...',
 
+  'job.queued': 'Your marketing kit is queued.',
+  'job.processing': 'Creating your marketing content...',
+  'job.completed': 'Marketing kit is ready.',
+  'job.failed': 'Marketing generation failed. Please try again.',
+  'job.cancelled': 'Marketing kit generation was cancelled.',
+  'job.retry': 'Retry',
+
   'auth.loginTagline': 'Market every property like a professional.',
   'auth.registerTagline': 'Create your real-estate workspace',
   'auth.signIn': 'Sign In',
@@ -150,6 +157,13 @@ const GU: Record<TranslationKey, string> = {
   'marketing.stageGujarati': 'ગુજરાતી કન્ટેન્ટ બની રહ્યું છે...',
   'marketing.stageHindi': 'હિન્દી કન્ટેન્ટ બની રહ્યું છે...',
 
+  'job.queued': 'તમારી માર્કેટિંગ કિટ કતારમાં છે.',
+  'job.processing': 'તમારું માર્કેટિંગ કન્ટેન્ટ બની રહ્યું છે...',
+  'job.completed': 'માર્કેટિંગ કિટ તૈયાર છે.',
+  'job.failed': 'માર્કેટિંગ જનરેશન નિષ્ફળ થયું. કૃપા કરીને ફરી પ્રયાસ કરો.',
+  'job.cancelled': 'માર્કેટિંગ કિટ જનરેશન રદ કરવામાં આવ્યું.',
+  'job.retry': 'ફરીથી પ્રયાસ કરો',
+
   'auth.loginTagline': 'દરેક પ્રોપર્ટીનું વ્યાવસાયિક રીતે માર્કેટિંગ કરો.',
   'auth.registerTagline': 'તમારું રિયલ-એસ્ટેટ વર્કસ્પેસ બનાવો',
   'auth.signIn': 'સાઇન ઇન',
@@ -229,6 +243,13 @@ const HI: Record<TranslationKey, string> = {
   'marketing.stageEnglish': 'प्रॉपर्टी का विवरण, कैप्शन और WhatsApp संदेश बनाया जा रहा है...',
   'marketing.stageGujarati': 'गुजराती कंटेंट बनाया जा रहा है...',
   'marketing.stageHindi': 'हिंदी कंटेंट बनाया जा रहा है...',
+
+  'job.queued': 'आपकी मार्केटिंग किट कतार में है.',
+  'job.processing': 'आपका मार्केटिंग कंटेंट बनाया जा रहा है...',
+  'job.completed': 'मार्केटिंग किट तैयार है.',
+  'job.failed': 'मार्केटिंग जनरेशन विफल हुआ. कृपया फिर से प्रयास करें.',
+  'job.cancelled': 'मार्केटिंग किट जनरेशन रद्द कर दिया गया.',
+  'job.retry': 'फिर से प्रयास करें',
 
   'auth.loginTagline': 'हर प्रॉपर्टी की मार्केटिंग एक पेशेवर की तरह करें.',
   'auth.registerTagline': 'अपना रियल-एस्टेट वर्कस्पेस बनाएं',

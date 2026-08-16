@@ -17,6 +17,7 @@ PostgreSQL via EF Core Code-First migrations
 | `MarketingAssets` | One generated content asset (asset type + language) | `PropertyId`, `OrganizationId` (both indexed), `AssetType`, `Language`, `Status`, `TextContent`. Unique-ish per `(PropertyId, AssetType, Language)` — see below. |
 | `ContentItems` | Line items of a structured `MarketingAsset` (carousel slides / calendar days) | `MarketingAssetId` (indexed), `SequenceNumber`, `Label`, `Content` |
 | `AiGenerations` | Audit/cost-tracking row per AI call, success or failure | `OrganizationId`, `PropertyId` (both indexed), `Provider`, `Model`, `Operation`, `Status`, `DurationMs`, `EstimatedCost` |
+| `MarketingJobs` | One "Market This Property" background run | `OrganizationId`+`PropertyId` (composite index), `OrganizationId`+`Status` (composite index), `CreatedAt` (indexed), `Status`, `CurrentStep`, `ProgressPercentage`, `RetryCount` |
 
 All primary keys are `uuid` (GUID), generated client-side
 (`Guid.NewGuid()` in `BaseEntity`). `AuditableEntity` adds `CreatedAt` /
@@ -46,14 +47,26 @@ silently.
 should survive deletion of the property/asset it was about, so historical
 cost/usage data isn't silently lost when a property is deleted.
 
+`MarketingJobs.CreatedByUserId` is similarly a bare `Guid` with no FK to
+`Users` - job history should survive the creating user being removed
+later. `PropertyId`/`OrganizationId` on it, unlike `AiGenerations`, ARE
+real cascading FKs (matching `MarketingAssets`' pattern) - a job with no
+property left to market has no reason to be kept around.
+
+No new/unique constraint enforces "at most one active job per property" at
+the database level - that's an application-layer invariant
+(`MarketingJobService.CreateJobAsync` checks for an existing
+`Queued`/`Processing` job before creating a new one; see
+[AI.md](AI.md)'s "Duplicate job behavior"), not a DB constraint, since
+"active" depends on `Status`, which a unique index can't conditionally
+filter on portably.
+
 ## Planned tables (not yet migrated)
 
-`MarketingJob` (a background-job wrapper around content generation - not
-needed yet since generation is currently synchronous, see
-[AI.md](AI.md)), `CreditTransaction`, `UsageRecord`, `Plan`, `Subscription`,
-`Payment`, `Invoice`, `AuditLog` — per the product spec, every business
-table carries an `OrganizationId` foreign key with an index, to enforce and
-make cheap the multi-tenant isolation queries.
+`CreditTransaction`, `UsageRecord`, `Plan`, `Subscription`, `Payment`,
+`Invoice`, `AuditLog` — per the product spec, every business table carries
+an `OrganizationId` foreign key with an index, to enforce and make cheap
+the multi-tenant isolation queries.
 
 ## Running migrations
 

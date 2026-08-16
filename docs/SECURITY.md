@@ -25,6 +25,17 @@
   (`PropertyService.FindOwnedAsync`). A property belonging to another
   organization returns `404`, identical to a nonexistent one - it is never
   distinguishable, and never a `403` that would confirm the ID's existence.
+  `MarketingJobsController` follows the identical pattern for jobs -
+  `organizationId`/`userId` always come from `ICurrentUserService` (the
+  validated JWT), never from the request body/query string, and a job
+  belonging to another organization is likewise `404`.
+- **Job failure messages are sanitized, never raw exceptions.**
+  `MarketingJobWorker` catches every exception from content generation and
+  stores/returns a fixed generic string
+  ("Marketing content generation failed. Please try again.") - the real
+  exception's type, message, and stack trace (which could include internal
+  file paths or other implementation detail) never reach the database row
+  or the API response. See [AI.md](AI.md)'s "Failure handling and retries".
 
 ## Verified by tests
 
@@ -41,6 +52,10 @@ critical multi-tenancy test named in the product spec:
 `CrossOrganizationAccess_IsAlwaysRejected` creates a property under
 Organization B, then asserts Organization A gets `404` on `GET`, `PUT`, and
 `DELETE` against it, and that B's property is left untouched afterward.
+`MarketingJobsControllerTests.CrossOrganizationJobAccess_IsAlwaysRejected`
+does the same for jobs: get/cancel/retry/list/create against Organization
+B's property or job all `404` for Organization A, and B's job is
+confirmed untouched afterward.
 
 - **File upload validation:** every property photo upload is checked
   against its real magic bytes (not the client-claimed content type),
