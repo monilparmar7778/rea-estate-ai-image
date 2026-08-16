@@ -155,11 +155,11 @@ public class MarketingJobsControllerTests : IClassFixture<CustomWebApplicationFa
         finalJob.CompletedAt.Should().NotBeNull();
         finalJob.CompletedAt.Should().BeOnOrAfter(finalJob.StartedAt!.Value); // real elapsed time, not a fake instantaneous jump
 
-        // The job actually did the Phase 5 (text) + Phase 9 (poster) work,
-        // not just flipped a status flag.
+        // The job actually did the Phase 5 (text) + Phase 9 (poster) +
+        // Phase 10 (carousel) work, not just flipped a status flag.
         var contentResponse = await client.GetAsync($"/api/properties/{propertyId}/content");
         var assets = await contentResponse.Content.ReadFromJsonAsync<List<object>>();
-        assets.Should().HaveCount(28);
+        assets.Should().HaveCount(31);
     }
 
     [Fact]

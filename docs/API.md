@@ -132,13 +132,15 @@ than silently generating with an undefined language value. Covered by
 Each `MarketingAsset` has an `assetType` (`Description` \|
 `ShortDescription` \| `SeoDescription` \| `InstagramCaption` \|
 `FacebookPost` \| `WhatsAppMessage` \| `Carousel` \| `ReelScript` \|
-`ContentCalendar` \| `Poster`), a `language`, a `status`
-(`Queued`\|`Processing`\|`Completed`\|`Failed`), `textContent` for simple
-assets, `items` (`[{ sequenceNumber, label, content }]`) for the
-structured `Carousel` (slides) and `ContentCalendar` (days) types, and
-`fileUrl` for `Poster` - a rendered image (Phase 9, see
-[AI.md](AI.md)'s "Poster Generator"), the one asset type where
-`textContent`/`items` stay empty and `fileUrl` carries the result instead.
+`ContentCalendar` \| `Poster` \| `CarouselImages`), a `language`, a
+`status` (`Queued`\|`Processing`\|`Completed`\|`Failed`), `textContent`
+for simple assets, `items` (`[{ sequenceNumber, label, content }]`) for
+structured types - `Carousel` (caption text per slide),
+`ContentCalendar` (days), and `CarouselImages` (Phase 10 - each item's
+`content` is a slide **image URL**, not text) - and `fileUrl` for
+`Poster` - a single rendered image (Phase 9). `Poster` and `CarouselImages`
+are the two asset types where `textContent` stays empty; see
+[AI.md](AI.md)'s "Poster Generator" and "Instagram Carousel Generator".
 
 ### System
 
@@ -159,12 +161,12 @@ stack trace.
 
 ## Planned endpoints (not yet implemented)
 
-Carousel *images* and brochure PDF and reel *video* rendering (Phase 5
-only covers the *text* content behind these — copy, not rendered images/
-video/PDF; Phase 8 covers photo enhancement and Phase 9 covers poster
-image rendering specifically, not carousel/brochure/reel rendering);
-public `/property/{slug}`; admin routes; billing/credits routes. See the
-product spec's Phase 10+ for the full intended surface. (The SignalR
+Brochure PDF and reel *video* rendering (Phase 5 only covers the *text*
+content behind these — copy, not rendered PDF/video; Phase 8 covers photo
+enhancement, Phase 9 covers poster images, and Phase 10 covers carousel
+images specifically, not brochure/reel rendering); public
+`/property/{slug}`; admin routes; billing/credits routes. See the
+product spec's Phase 11+ for the full intended surface. (The SignalR
 `MarketingJobHub` mentioned in earlier drafts of this doc already shipped
 in Phase 7 — see [AI.md](AI.md) — the frontend just polls instead of using
 it, a V1 choice, not a missing endpoint.)

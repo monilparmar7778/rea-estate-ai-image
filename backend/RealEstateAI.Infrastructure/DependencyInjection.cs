@@ -51,6 +51,10 @@ public static class DependencyInjection
         // in this singleton's static constructor rather than per-request.
         services.AddSingleton<IPosterRenderingService, PosterRenderingService>();
 
+        // Instagram Carousel Generator (Phase 10) - same reasoning; shares
+        // the same bundled fonts (PosterFonts) as the poster renderer.
+        services.AddSingleton<ICarouselRenderingService, CarouselRenderingService>();
+
         // Marketing Job Engine (Phase 7) - in-process bounded queue +
         // background worker, no external broker. See docs/AI.md's
         // "Marketing Job Engine" section for the full architecture and its

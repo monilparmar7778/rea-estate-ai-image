@@ -59,7 +59,7 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var assets = await response.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
-        assets.Should().HaveCount(28); // 9 per-language types (incl. Poster) x 3 languages + 1 English-only calendar
+        assets.Should().HaveCount(31); // 10 per-language types (incl. Poster, CarouselImages) x 3 languages + 1 English-only calendar
         assets!.Should().OnlyContain(a => a.Status == MarketingAssetStatus.Completed);
         assets!.Select(a => a.Language).Distinct().Should().BeEquivalentTo(new[] { ContentLanguage.English, ContentLanguage.Gujarati, ContentLanguage.Hindi });
         assets.Should().ContainSingle(a => a.AssetType == MarketingAssetType.ContentCalendar);
@@ -76,7 +76,7 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
             new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
 
         var assets = await response.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
-        assets.Should().HaveCount(10); // 9 English (incl. Poster) + 1 calendar
+        assets.Should().HaveCount(11); // 10 English (incl. Poster, CarouselImages) + 1 calendar
         assets!.Should().OnlyContain(a => a.Language == ContentLanguage.English);
     }
 
@@ -129,7 +129,7 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
 
         listResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         var assets = await listResponse.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
-        assets.Should().HaveCount(10);
+        assets.Should().HaveCount(11);
     }
 
     [Fact]
@@ -204,6 +204,42 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
+    public async Task Generate_IncludesAFiveSlideCarouselPerLanguage_EvenWithoutAnyPhotoUploaded()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/content/generate", new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var assets = await response.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
+
+        var carousel = assets!.Single(a => a.AssetType == MarketingAssetType.CarouselImages);
+        carousel.Status.Should().Be(MarketingAssetStatus.Completed);
+        carousel.TextContent.Should().BeNull(); // slides live in Items, not TextContent
+        carousel.FileUrl.Should().BeNull(); // multi-file asset - each slide's URL is a ContentItem, not the asset's own FileUrl
+        carousel.Items.Should().HaveCount(5);
+        carousel.Items.Select(i => i.SequenceNumber).Should().BeEquivalentTo(new[] { 0, 1, 2, 3, 4 });
+        carousel.Items.Should().OnlyContain(i => i.Content.Contains("/uploads/")); // each slide is a real stored image URL
+    }
+
+    [Fact]
+    public async Task Regenerate_OnCarouselImagesAsset_ProducesFreshSlideUrlsAtTheSameAssetId()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
+        var genResponse = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/content/generate", new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var assets = await genResponse.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
+        var original = assets!.Single(a => a.AssetType == MarketingAssetType.CarouselImages);
+
+        var regenResponse = await client.PostAsync($"/api/content/{original.Id}/regenerate", null);
+
+        regenResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var regenerated = await regenResponse.Content.ReadFromJsonAsync<MarketingAssetDto>(JsonOptions);
+        regenerated!.Id.Should().Be(original.Id);
+        regenerated.Status.Should().Be(MarketingAssetStatus.Completed);
+        regenerated.Items.Should().HaveCount(5);
+    }
+
+    [Fact]
     public async Task Regenerate_OnPosterAsset_ProducesANewFileAtTheSameAssetId()
     {
         var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
@@ -246,9 +282,17 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
         poster.ErrorMessage.Should().Be("Poster generation failed. Please try again.");
         poster.FileUrl.Should().BeNullOrEmpty();
 
+        // CarouselImages is more resilient than Poster by design - a single
+        // bad photo degrades just that one slide to a gradient background
+        // (see CarouselRenderingService), it doesn't fail the whole asset.
+        // Proves that resilience is real, not just documented.
+        var carousel = assets!.Single(a => a.AssetType == MarketingAssetType.CarouselImages);
+        carousel.Status.Should().Be(MarketingAssetStatus.Completed);
+        carousel.Items.Should().HaveCount(5);
+
         // One asset failing never aborts the batch - the AI text assets
         // succeed regardless (unrelated to the corrupt photo).
-        var others = assets!.Where(a => a.AssetType != MarketingAssetType.Poster).ToList();
+        var others = assets!.Where(a => a.AssetType != MarketingAssetType.Poster && a.AssetType != MarketingAssetType.CarouselImages).ToList();
         others.Should().OnlyContain(a => a.Status == MarketingAssetStatus.Completed);
     }
 

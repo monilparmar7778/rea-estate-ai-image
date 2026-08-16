@@ -29,24 +29,6 @@ public class PosterRenderingService : IPosterRenderingService
     private const int Height = 1350;
     private const int MaxDetailLineLength = 60;
 
-    private static readonly FontFamily LatinFamily;
-    private static readonly FontFamily GujaratiFamily;
-    private static readonly FontFamily DevanagariFamily;
-
-    static PosterRenderingService()
-    {
-        // Bundled, not system fonts - this host has no Gujarati/Devanagari
-        // glyphs installed (verified via fc-list before choosing this
-        // approach). AppContext.BaseDirectory is the published app's own
-        // directory, where the .csproj's CopyToOutputDirectory puts them -
-        // never a hardcoded dev-machine path.
-        var fontsDir = Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts");
-        var collection = new FontCollection();
-        LatinFamily = collection.Add(Path.Combine(fontsDir, "NotoSans-Regular.ttf"));
-        GujaratiFamily = collection.Add(Path.Combine(fontsDir, "NotoSansGujarati.ttf"));
-        DevanagariFamily = collection.Add(Path.Combine(fontsDir, "NotoSansDevanagari.ttf"));
-    }
-
     public async Task<PosterRenderResult> RenderAsync(
         PropertyContentContext context, ContentLanguage language, Stream? coverPhotoContent, CancellationToken ct = default)
     {
@@ -83,10 +65,10 @@ public class PosterRenderingService : IPosterRenderingService
                 new ColorStop(1f, Color.Black.WithAlpha(0.82f))),
             new RectangleF(0, 0, Width, Height)));
 
-        var scriptFamily = FamilyFor(language);
+        var scriptFamily = PosterFonts.FamilyFor(language);
         var badgeFont = scriptFamily.CreateFont(30, FontStyle.Bold);
         var headlineFont = scriptFamily.CreateFont(50, FontStyle.Bold);
-        var priceFont = LatinFamily.CreateFont(68, FontStyle.Bold); // currency formatting is Latin/digits regardless of language - see IndianCurrencyFormatter
+        var priceFont = PosterFonts.Latin.CreateFont(68, FontStyle.Bold); // currency formatting is Latin/digits regardless of language - see IndianCurrencyFormatter
         var detailFont = scriptFamily.CreateFont(32, FontStyle.Regular);
 
         var transactionLabel = PropertyPhrases.TransactionVerb(context.TransactionType, language);
@@ -117,13 +99,6 @@ public class PosterRenderingService : IPosterRenderingService
 
     private static float MeasureTextWidth(string text, Font font) =>
         TextMeasurer.MeasureSize(text, new TextOptions(font)).Width;
-
-    private static FontFamily FamilyFor(ContentLanguage language) => language switch
-    {
-        ContentLanguage.Gujarati => GujaratiFamily,
-        ContentLanguage.Hindi => DevanagariFamily,
-        _ => LatinFamily,
-    };
 
     private static string Truncate(string value, int maxLength) =>
         value.Length <= maxLength ? value : value[..(maxLength - 1)] + "…";

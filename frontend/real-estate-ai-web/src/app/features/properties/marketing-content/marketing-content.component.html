@@ -98,6 +98,14 @@
                   <img [src]="asset.fileUrl" alt="" class="w-full rounded-lg border border-slate-200" />
                 </a>
               }
+            } @else if (asset.assetType === 'CarouselImages') {
+              <div class="flex gap-2 overflow-x-auto pb-1">
+                @for (item of asset.items; track item.sequenceNumber) {
+                  <a [href]="item.content" target="_blank" rel="noopener" class="shrink-0">
+                    <img [src]="item.content" [alt]="'Slide ' + (item.sequenceNumber + 1)" class="h-32 w-32 object-cover rounded-lg border border-slate-200" />
+                  </a>
+                }
+              </div>
             } @else if (asset.assetType === 'Carousel') {
               <ol class="text-sm text-slate-700 space-y-1 list-decimal list-inside max-h-40 overflow-y-auto">
                 @for (item of asset.items; track item.sequenceNumber) {
@@ -109,7 +117,7 @@
             }
 
             <div class="flex items-center gap-3 mt-3">
-              @if (asset.assetType !== 'Poster') {
+              @if (asset.assetType !== 'Poster' && asset.assetType !== 'CarouselImages') {
                 <button
                   type="button"
                   (click)="copy(asset)"

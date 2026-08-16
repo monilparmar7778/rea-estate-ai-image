@@ -18,4 +18,16 @@ public enum MarketingAssetType
     /// the rendered image instead. See docs/AI.md's "Poster Generator".
     /// </summary>
     Poster = 9,
+
+    /// <summary>
+    /// A rendered Instagram carousel - multiple slide images (Phase 10),
+    /// deliberately separate from Carousel above (which is the slide
+    /// *caption text*, unchanged since Phase 5). TextContent/FileUrl stay
+    /// null; each slide is a child ContentItem whose Content is a file URL
+    /// (SequenceNumber = slide index), the same structural reuse
+    /// ContentItem already provides for Carousel's caption text / the
+    /// content calendar's days. See docs/AI.md's "Instagram Carousel
+    /// Generator".
+    /// </summary>
+    CarouselImages = 10,
 }

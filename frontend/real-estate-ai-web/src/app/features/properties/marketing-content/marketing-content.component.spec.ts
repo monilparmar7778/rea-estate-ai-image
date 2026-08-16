@@ -184,6 +184,27 @@ describe('MarketingContentComponent', () => {
     expect(buttons.some((b) => b.includes('Regenerate'))).toBeTrue();
   });
 
+  it('renders a CarouselImages asset as a strip of slide images', () => {
+    const carousel: MarketingAsset = {
+      id: 'carousel-1', propertyId: PROPERTY_ID, assetType: 'CarouselImages', language: 'English',
+      status: 'Completed', textContent: null, fileUrl: null, errorMessage: null,
+      items: [
+        { sequenceNumber: 0, label: null, content: 'https://example.test/slide-1.jpg' },
+        { sequenceNumber: 1, label: null, content: 'https://example.test/slide-2.jpg' },
+      ],
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    };
+    flushInitialLoad([], [carousel]);
+
+    const images: HTMLImageElement[] = Array.from(fixture.nativeElement.querySelectorAll('img'));
+    const slideSrcs = images.map((img) => img.getAttribute('src'));
+    expect(slideSrcs).toContain('https://example.test/slide-1.jpg');
+    expect(slideSrcs).toContain('https://example.test/slide-2.jpg');
+
+    const buttons: string[] = Array.from(fixture.nativeElement.querySelectorAll('button')).map((b: any) => b.textContent.trim());
+    expect(buttons).not.toContain('Copy');
+  });
+
   it('shows localized job status messages when the UI language is switched', () => {
     flushInitialLoad();
     const languageService = TestBed.inject(LanguageService);

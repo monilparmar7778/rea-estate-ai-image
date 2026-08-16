@@ -29,7 +29,8 @@ check before relying on it.**
 | 7 | Marketing Job Engine ("✨ Market This Property" now creates a background `MarketingJob` instead of blocking the request; in-process queue + worker, real progress, cancel/retry, SignalR contract) | ✅ Done, tested end-to-end |
 | 8 | Image Enhancement (auto photo enhancement via classic image processing, wired into both the photo manager UI and the Marketing Job Engine's `PreparingImages` step) | ✅ Done, tested end-to-end |
 | 9 | Poster Generator (renders a real price/BHK/location poster image per language from the cover photo, via classic image composition + bundled Gujarati/Hindi/Latin fonts; folded into the existing "Market This Property" flow as a 9th per-language asset type) | ✅ Done, tested end-to-end |
-| 10+ | Rendered carousel images, brochure PDF, reel video, credits, billing, admin, analytics | 🚧 Not started |
+| 10 | Instagram Carousel Generator (renders a real 5-slide square carousel per language - hero/price/location/amenities/CTA - cycling through the property's photos with a gradient fallback; a 10th per-language asset type, separate from the Phase 5 caption-text `Carousel`) | ✅ Done, tested end-to-end |
+| 11+ | Brochure PDF, reel video, credits, billing, admin, analytics | 🚧 Not started |
 
 Everything marked ✅ has been built for real, compiled, and verified against
 a live Postgres database (not mocked out) — see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)

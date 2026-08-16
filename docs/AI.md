@@ -220,11 +220,12 @@ turns `IAiContentService` calls into persisted `MarketingAsset` (+
 `ContentItem` for structured Carousel/Calendar assets) rows, logging every
 attempt — success or failure — to `AiGeneration`.
 
-- **"Market This Property" generates 28 assets per property**: 9 asset
-  types × 3 languages (27, including Phase 9's `Poster`) + 1 English-only
-  `ContentCalendar`. A 30-day calendar translated three ways over would be
-  90 near-duplicate rows for a scheduling artifact, not customer-facing
-  per-language copy — so it's English-only by design.
+- **"Market This Property" generates 31 assets per property**: 10 asset
+  types × 3 languages (30, including Phase 9's `Poster` and Phase 10's
+  `CarouselImages`) + 1 English-only `ContentCalendar`. A 30-day calendar
+  translated three ways over would be 90 near-duplicate rows for a
+  scheduling artifact, not customer-facing per-language copy — so it's
+  English-only by design.
 - **Upsert, not append.** Calling generate again for a property updates
   the existing `MarketingAsset` row per (property, asset type, language)
   rather than creating duplicates — the frontend's "Regenerate all" and
@@ -648,6 +649,84 @@ truncation above it, since image decode/render errors are more likely to
 leak internal detail (file paths, codec internals) than an AI provider's
 error text. Verified by
 `Generate_WithCorruptCoverPhoto_FailsOnlyThePosterWithASafeGenericMessage`.
+
+## Instagram Carousel Generator (Phase 10)
+
+**Status: implemented, tested end-to-end.** "Market This Property" also
+renders a real 5-slide Instagram carousel per language - `ICarouselRenderingService`
+/ `CarouselRenderingService` (`backend/RealEstateAI.Infrastructure/Images/`),
+sharing `PosterFonts` (the same bundled Noto fonts) and the same "classic
+rendering, not generative AI" reasoning as the Poster Generator above.
+
+### Why a new asset type, not a change to the existing `Carousel`
+
+`MarketingAssetType.Carousel` already existed (Phase 5) - it's the slide
+**caption text** (`GenerateCarouselCopyAsync`), stored as `ContentItem`
+rows with `Content` holding each slide's copy. Phase 10 needed real
+**images**, not more text, so it's a separate type,
+`CarouselImages` (`MarketingAssetType.CarouselImages`), rather than
+repurposing or breaking the existing one - the frontend's "Carousel
+Captions" (text) and "Instagram Carousel" (rendered slides) are shown as
+two distinct assets, which is also how an agent would actually use them
+(captions go in the post text, images go in the post itself).
+
+### Slide layout (fixed at 5 slides, square 1080x1080)
+
+1. Hero - transaction badge + BHK/property-type headline, first available
+   photo as background.
+2. Price + area, second available photo.
+3. Locality/city, third available photo.
+4. Amenities (if any) or the headline again, fourth available photo.
+5. A closing CTA slide ("Contact us today to schedule a site visit." +
+   price) - deliberately always a solid gradient background, never a
+   photo, for a clean consistent close (matches how real carousel posts
+   end).
+
+Each slide falls back to a real rendered gradient background (same
+technique as Poster's no-cover-photo fallback) whenever a photo isn't
+available for that slot - a property with 0-1 photos still gets a
+complete, real 5-slide carousel, never a partial or fake result.
+
+**A slide-specific resilience beyond Poster's:** a single photo failing to
+decode degrades *only that slide* to its gradient fallback -
+`CarouselRenderingService` catches the decode exception per-photo
+internally - rather than failing the whole `CarouselImages` asset the way
+one bad cover photo fails the single-image `Poster`. Verified by
+`Generate_WithCorruptCoverPhoto_FailsOnlyThePosterWithASafeGenericMessage`,
+which (despite its name, kept for the original Poster-specific assertion)
+now also asserts `CarouselImages` completes normally with all 5 slides
+despite the same corrupt cover photo Poster fails on.
+
+**A real layout bug found via live rendering, not caught by any unit
+test:** the closing CTA slide's longer localized sentence can wrap to two
+lines; a first version positioned the price text at a fixed offset below
+the headline, which visually overlapped the second wrapped line. Fixed by
+measuring the headline's actual rendered height (`TextMeasurer.MeasureSize`
+with the same wrapping options) and positioning the price relative to
+that, not a guessed fixed gap - this is why the poster smoke-tests in this
+project's history include visually inspecting the actual rendered output,
+not just asserting the HTTP call succeeded.
+
+### Storage: multiple files on one asset, via `ContentItem`, not a new table
+
+Each slide is saved via `IFileStorageService.SaveAsync` and stored as a
+`ContentItem` (`SequenceNumber` = slide index 0-4, `Content` = the slide's
+file URL) - the same structural reuse `ContentItem` already provides for
+Carousel's caption text and the content calendar's days, rather than a
+parallel "multiple files per asset" schema. `MarketingAssetDto.fileUrl`
+stays null for `CarouselImages` (unlike `Poster`, which is a single file);
+the slide URLs live in `items` instead.
+
+### Orchestration and failure handling
+
+Folded into `PropertyMarketingContentService`'s existing
+`PerLanguageAssetTypes` list exactly like `Poster` - a 10th per-language
+asset type, no new API endpoints, no `MarketingJobWorker` changes.
+"Market This Property" now produces **31 assets per property** (10 types ×
+3 languages + 1 English-only calendar), up from Phase 9's 28. Doesn't call
+`IAiContentService`, so an AI provider outage has no effect on it (same as
+Poster); failure messages are sanitized (a fixed generic string, never the
+raw exception).
 
 ## Cost tracking
 

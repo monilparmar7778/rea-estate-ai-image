@@ -38,15 +38,20 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         MarketingAssetType.Carousel,
         MarketingAssetType.ReelScript,
         MarketingAssetType.Poster,
+        MarketingAssetType.CarouselImages,
     };
 
     /// <summary>Never a raw exception message - same sanitization rule as image enhancement/job failures.</summary>
     private const string GenericPosterFailureMessage = "Poster generation failed. Please try again.";
 
+    /// <summary>Never a raw exception message - same rule as poster generation.</summary>
+    private const string GenericCarouselImagesFailureMessage = "Carousel image generation failed. Please try again.";
+
     private readonly IApplicationDbContext _db;
     private readonly IAiContentService _ai;
     private readonly IFileStorageService _fileStorage;
     private readonly IPosterRenderingService _posterRenderer;
+    private readonly ICarouselRenderingService _carouselRenderer;
     private readonly ILogger<PropertyMarketingContentService> _logger;
 
     public PropertyMarketingContentService(
@@ -54,12 +59,14 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         IAiContentService ai,
         IFileStorageService fileStorage,
         IPosterRenderingService posterRenderer,
+        ICarouselRenderingService carouselRenderer,
         ILogger<PropertyMarketingContentService> logger)
     {
         _db = db;
         _ai = ai;
         _fileStorage = fileStorage;
         _posterRenderer = posterRenderer;
+        _carouselRenderer = carouselRenderer;
         _logger = logger;
     }
 
@@ -211,6 +218,12 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             return;
         }
 
+        if (asset.AssetType == MarketingAssetType.CarouselImages)
+        {
+            await RenderCarouselImagesAsync(asset, context, property, ct);
+            return;
+        }
+
         asset.Status = MarketingAssetStatus.Processing;
 
         var generationLog = new AiGeneration
@@ -311,6 +324,59 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             _logger.LogError(ex, "Poster generation failed for MarketingAsset {AssetId}", asset.Id);
             asset.Status = MarketingAssetStatus.Failed;
             asset.ErrorMessage = GenericPosterFailureMessage;
+        }
+    }
+
+    /// <summary>
+    /// Renders the 5-slide Instagram carousel and saves each slide via
+    /// IFileStorageService, one ContentItem per slide (SequenceNumber =
+    /// slide index, Content = the slide's file URL) - the same structural
+    /// reuse ContentItem already provides for Carousel's caption text and
+    /// the content calendar's days, rather than a parallel schema for
+    /// "multiple files on one asset". Opens every available photo
+    /// (best-available/enhanced preferred, in display order) up front;
+    /// ICarouselRenderingService degrades a single bad photo to a gradient
+    /// slide internally rather than failing the whole carousel.
+    /// </summary>
+    private async Task RenderCarouselImagesAsync(MarketingAsset asset, PropertyContentContext context, Property property, CancellationToken ct)
+    {
+        asset.Status = MarketingAssetStatus.Processing;
+
+        var openedStreams = new List<Stream>();
+        try
+        {
+            var orderedImages = property.Images.OrderBy(i => i.DisplayOrder).ToList();
+            foreach (var image in orderedImages)
+            {
+                var storageKey = image.ProcessedStorageKey ?? image.StorageKey;
+                openedStreams.Add(await _fileStorage.OpenReadAsync(storageKey, ct));
+            }
+
+            var slides = await _carouselRenderer.RenderAsync(context, asset.Language, openedStreams, ct);
+
+            asset.Items.Clear();
+            for (var i = 0; i < slides.Count; i++)
+            {
+                await using var contentStream = new MemoryStream(slides[i].Content);
+                var stored = await _fileStorage.SaveAsync(contentStream, $"carousel-slide-{i + 1}", slides[i].ContentType, ct);
+                asset.Items.Add(new ContentItem { SequenceNumber = i, Content = stored.Url });
+            }
+
+            asset.ErrorMessage = null;
+            asset.Status = MarketingAssetStatus.Completed;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Carousel image generation failed for MarketingAsset {AssetId}", asset.Id);
+            asset.Status = MarketingAssetStatus.Failed;
+            asset.ErrorMessage = GenericCarouselImagesFailureMessage;
+        }
+        finally
+        {
+            foreach (var stream in openedStreams)
+            {
+                await stream.DisposeAsync();
+            }
         }
     }
 

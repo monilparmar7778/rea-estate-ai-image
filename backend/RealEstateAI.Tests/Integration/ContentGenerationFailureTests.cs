@@ -59,20 +59,24 @@ public class ContentGenerationFailureTests : IClassFixture<FailingAiWebApplicati
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var assets = await response.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
-        assets.Should().HaveCount(10); // 8 AI text types + 1 Poster + 1 English-only calendar
+        assets.Should().HaveCount(11); // 8 AI text types + Poster + CarouselImages + 1 English-only calendar
 
-        var aiAssets = assets!.Where(a => a.AssetType != MarketingAssetType.Poster).ToList();
+        var aiAssets = assets!.Where(a => a.AssetType != MarketingAssetType.Poster && a.AssetType != MarketingAssetType.CarouselImages).ToList();
         aiAssets.Should().HaveCount(9);
         aiAssets.Should().OnlyContain(a => a.Status == MarketingAssetStatus.Failed);
         aiAssets.Should().OnlyContain(a => a.ErrorMessage != null && a.ErrorMessage.Contains("Simulated AI provider outage"));
         aiAssets.Should().OnlyContain(a => a.TextContent == null);
 
-        // Poster doesn't call IAiContentService at all, so an AI provider
-        // outage has no effect on it - a real, meaningful independence
-        // between the two generation paths, not just an assertion of
-        // convenience. See docs/AI.md's "Poster Generator".
+        // Poster/CarouselImages don't call IAiContentService at all, so an
+        // AI provider outage has no effect on either - a real, meaningful
+        // independence between the two generation paths, not just an
+        // assertion of convenience. See docs/AI.md.
         var poster = assets!.Single(a => a.AssetType == MarketingAssetType.Poster);
         poster.Status.Should().Be(MarketingAssetStatus.Completed);
         poster.FileUrl.Should().NotBeNullOrEmpty();
+
+        var carousel = assets!.Single(a => a.AssetType == MarketingAssetType.CarouselImages);
+        carousel.Status.Should().Be(MarketingAssetStatus.Completed);
+        carousel.Items.Should().HaveCount(5);
     }
 }
