@@ -220,13 +220,12 @@ turns `IAiContentService` calls into persisted `MarketingAsset` (+
 `ContentItem` for structured Carousel/Calendar assets) rows, logging every
 attempt — success or failure — to `AiGeneration`.
 
-- **"Market This Property" generates 34 assets per property**: 11 asset
-  types × 3 languages (33, including Phase 9's `Poster`, Phase 10's
-  `CarouselImages`, and Phase 11's `Brochure`) + 1 English-only
-  `ContentCalendar`. A 30-day calendar translated three ways over would be
-  90 near-duplicate rows for a scheduling artifact, not customer-facing
-  per-language copy — so it's
-  English-only by design.
+- **"Market This Property" generates 37 assets per property**: 12 asset
+  types × 3 languages (36, including Phase 9's `Poster`, Phase 10's
+  `CarouselImages`, Phase 11's `Brochure`, and Phase 12's `ReelVideo`) + 1
+  English-only `ContentCalendar`. A 30-day calendar translated three ways
+  over would be 90 near-duplicate rows for a scheduling artifact, not
+  customer-facing per-language copy — so it's English-only by design.
 - **Upsert, not append.** Calling generate again for a property updates
   the existing `MarketingAsset` row per (property, asset type, language)
   rather than creating duplicates — the frontend's "Regenerate all" and
@@ -827,8 +826,103 @@ specific, that happened to only be caught now. See
 ### Orchestration
 
 Folded into the same `PerLanguageAssetTypes` list - an 11th per-language
-asset type. "Market This Property" now produces **34 assets per property**
-(11 types × 3 languages + 1 English-only calendar), up from Phase 10's 31.
+asset type. "Market This Property" now produces 34 assets per property
+(11 types × 3 languages + 1 English-only calendar), up from Phase 10's 31
+- see Phase 12 below for the further update to 37 with `ReelVideo` added.
+
+## Reel Video Generator (Phase 12)
+
+**Status: implemented, tested end-to-end.** "Market This Property" also
+renders a real, downloadable short vertical (1080x1920, Instagram-Reels-
+friendly) MP4 per language - a photo slideshow with crossfade transitions
+and a price/BHK/location text overlay - not a fake video or a renamed
+image; verified via `ffprobe` against the actual rendered output (real
+H.264 video + AAC audio streams, correct dimensions/duration) and every
+test that checks a reel downloads it and confirms the real `ftyp` box
+every MP4 container starts with.
+
+### Why `ffmpeg` as an external CLI dependency, not a bundled .NET library
+
+Video encoding is a fundamentally different kind of problem than the
+image/PDF rendering above - there's no equivalent of "a pure-managed,
+Apache/MIT-licensed .NET library" for real H.264/AAC encoding.
+`ReelRenderingService` shells out to the system `ffmpeg` binary via
+`System.Diagnostics.Process` instead. This is a real, deliberate
+production dependency, not a workaround: `ffmpeg` must be installed on
+whatever host runs the Api process (`apt-get install ffmpeg` on this dev
+VPS - see [DEVELOPMENT.md](DEVELOPMENT.md) and [DEPLOYMENT.md](DEPLOYMENT.md)
+for the corresponding gap in the not-yet-updated Docker image). Invoking
+`ffmpeg` as a separate CLI process (rather than linking against its
+libav* libraries from a compiled binary) is the standard approach exactly
+because it doesn't create the GPL-linking obligations that statically or
+dynamically linking against `ffmpeg`'s libraries would.
+
+### What actually gets rendered
+
+Up to 5 of the property's photos (best-available/enhanced preferred, in
+display order), each shown for 3.5s with a 0.5s crossfade into the next -
+resized/cropped to fill the frame, same "cover" fit as every other
+renderer. A property with 0 usable photos still gets a real, complete
+single-scene video (a rendered gradient background), never a failure just
+for lacking photos - the exact same fallback rule as Poster/CarouselImages/
+Brochure. The text overlay (BHK/property-type headline, price, locality/
+city) is composited on top of the whole video via ffmpeg's `overlay`
+filter, silent audio is added via ffmpeg's `anullsrc` (some platforms
+expect an audio stream to be present) via `-c:a aac`.
+
+**A real bug found and fixed via live rendering, not assumed correct:**
+an early version added a Ken Burns zoom effect (`zoompan`) to each scene,
+which produced a video with the wrong total duration (frames were being
+dropped) - `zoompan`'s frame-count semantics interact badly with a looped
+static-image input in a way that isn't obvious from the filter's
+documentation alone. Verified via `ffprobe`, not assumed; the zoom effect
+was dropped in favor of a plain scale/crop/crossfade pipeline, which
+reliably produces the exact requested duration every time - a clean,
+correct video without gratuitous zoom is a better outcome than a subtly
+broken one with it.
+
+### Text overlay reuses the already-solved shaping problem, doesn't repeat it
+
+ffmpeg's own `drawtext` filter has the same lack-of-complex-script-shaping
+problem `PDFsharp`'s `DrawString` had (see "Brochure PDF" above) - it maps
+codepoints to glyphs without applying Devanagari/Gujarati GSUB/GPOS
+reordering rules. Rather than rediscovering that bug in a new context,
+the text overlay is rendered as a transparent PNG via the same
+ImageSharp/SixLabors.Fonts pipeline already verified correct for
+Poster/CarouselImages/Brochure, then composited onto the video via
+ffmpeg's `overlay` filter - `drawtext` is never used.
+
+### Safe temporary file handling
+
+Every ffmpeg input (photos, the gradient fallback, the overlay PNG) and
+output live in their own per-call, GUID-named directory under the OS temp
+path (`Path.GetTempPath()`), always deleted in a `finally` block whether
+rendering succeeds or fails - never left behind, never shared across
+concurrent calls (the single-worker sequential design means there's no
+concurrency to share across anyway, but the isolation holds regardless).
+
+### Resilience, timeouts, and failure handling
+
+A single bad photo is skipped (not decoded, simply not included as a
+scene) rather than failing the whole video - if *every* provided photo is
+unusable, the renderer falls back to the same single gradient-scene
+video the zero-photo case produces, rather than failing. The `ffmpeg`
+process is given a 90-second timeout (`Process.WaitForExitAsync` against
+a linked, timeout-bound `CancellationTokenSource`); a process that
+exceeds it is killed (`Process.Kill(entireProcessTree: true)`) and the
+job/asset fails cleanly rather than hanging the worker indefinitely.
+`ffmpeg`'s own stderr is included in the exception used internally for
+logging, but - same rule as every other renderer - never reaches the
+stored/returned `MarketingAsset.ErrorMessage`, which is always the fixed
+generic string. Doesn't call `IAiContentService`, so an AI provider
+outage has no effect on it.
+
+### Orchestration
+
+Folded into the same `PerLanguageAssetTypes` list - a 12th per-language
+asset type, no new API endpoints, no `MarketingJobWorker` changes.
+"Market This Property" now produces **37 assets per property** (12 types
+× 3 languages + 1 English-only calendar), up from Phase 11's 34.
 
 ## Cost tracking
 

@@ -132,16 +132,18 @@ than silently generating with an undefined language value. Covered by
 Each `MarketingAsset` has an `assetType` (`Description` \|
 `ShortDescription` \| `SeoDescription` \| `InstagramCaption` \|
 `FacebookPost` \| `WhatsAppMessage` \| `Carousel` \| `ReelScript` \|
-`ContentCalendar` \| `Poster` \| `CarouselImages` \| `Brochure`), a
-`language`, a `status` (`Queued`\|`Processing`\|`Completed`\|`Failed`),
-`textContent` for simple assets, `items` (`[{ sequenceNumber, label,
-content }]`) for structured types - `Carousel` (caption text per slide),
-`ContentCalendar` (days), and `CarouselImages` (Phase 10 - each item's
-`content` is a slide **image URL**, not text) - and `fileUrl` for a single
-rendered file: `Poster` (an image, Phase 9) or `Brochure` (a PDF, Phase
-11). `Poster`, `CarouselImages`, and `Brochure` are the three asset types
-where `textContent` stays empty; see [AI.md](AI.md)'s "Poster Generator",
-"Instagram Carousel Generator", and "Brochure PDF".
+`ContentCalendar` \| `Poster` \| `CarouselImages` \| `Brochure` \|
+`ReelVideo`), a `language`, a `status`
+(`Queued`\|`Processing`\|`Completed`\|`Failed`), `textContent` for simple
+assets, `items` (`[{ sequenceNumber, label, content }]`) for structured
+types - `Carousel` (caption text per slide), `ContentCalendar` (days), and
+`CarouselImages` (Phase 10 - each item's `content` is a slide **image
+URL**, not text) - and `fileUrl` for a single rendered file: `Poster` (an
+image, Phase 9), `Brochure` (a PDF, Phase 11), or `ReelVideo` (an MP4,
+Phase 12). `Poster`, `CarouselImages`, `Brochure`, and `ReelVideo` are the
+four asset types where `textContent` stays empty; see [AI.md](AI.md)'s
+"Poster Generator", "Instagram Carousel Generator", "Brochure PDF", and
+"Reel Video Generator".
 
 ### System
 
@@ -162,12 +164,12 @@ stack trace.
 
 ## Planned endpoints (not yet implemented)
 
-Reel *video* rendering (Phase 5 only covers the *text* script behind it,
-not a rendered video; Phase 8 covers photo enhancement, Phase 9 covers
-poster images, Phase 10 covers carousel images, and Phase 11 covers the
-brochure PDF specifically, not reel rendering); public `/property/{slug}`;
-admin routes; billing/credits routes. See the product spec's Phase 12+
-for the full intended surface. (The SignalR
+Public `/property/{slug}`; admin routes; billing/credits routes (Phases
+8-12 now cover photo enhancement, poster images, carousel images, the
+brochure PDF, and reel video rendering respectively - the full "Market
+This Property" media pipeline from the original product spec is
+implemented). See the product spec's Phase 13+ for the full intended
+surface. (The SignalR
 `MarketingJobHub` mentioned in earlier drafts of this doc already shipped
 in Phase 7 — see [AI.md](AI.md) — the frontend just polls instead of using
 it, a V1 choice, not a missing endpoint.)

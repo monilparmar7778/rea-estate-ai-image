@@ -113,6 +113,14 @@
                   📄 {{ uiLang.t('marketing.download') }}
                 </a>
               }
+            } @else if (asset.assetType === 'ReelVideo') {
+              @if (asset.fileUrl) {
+                <video [src]="asset.fileUrl" controls preload="metadata" class="w-full max-h-64 rounded-lg border border-slate-200 bg-black"></video>
+                <a [href]="asset.fileUrl" target="_blank" rel="noopener"
+                  class="mt-2 inline-flex items-center gap-2 text-sm font-medium text-brand-600 hover:underline">
+                  🎬 {{ uiLang.t('marketing.downloadVideo') }}
+                </a>
+              }
             } @else if (asset.assetType === 'Carousel') {
               <ol class="text-sm text-slate-700 space-y-1 list-decimal list-inside max-h-40 overflow-y-auto">
                 @for (item of asset.items; track item.sequenceNumber) {
@@ -124,7 +132,7 @@
             }
 
             <div class="flex items-center gap-3 mt-3">
-              @if (asset.assetType !== 'Poster' && asset.assetType !== 'CarouselImages' && asset.assetType !== 'Brochure') {
+              @if (asset.assetType !== 'Poster' && asset.assetType !== 'CarouselImages' && asset.assetType !== 'Brochure' && asset.assetType !== 'ReelVideo') {
                 <button
                   type="button"
                   (click)="copy(asset)"

@@ -6,6 +6,10 @@
 - Node.js 20+ / npm 10+
 - PostgreSQL 14+
 - Redis
+- `ffmpeg` on `PATH` (`apt-get install ffmpeg` on Debian/Ubuntu) - required
+  for the Reel Video Generator (Phase 12); see [AI.md](AI.md)'s "Reel Video
+  Generator". Without it, reel generation fails per-asset with a sanitized
+  error but nothing else is affected.
 - `dotnet-ef` global tool: `dotnet tool install --global dotnet-ef`
 
 ## A note on this repo's current dev host
@@ -87,6 +91,11 @@ npm test
 If `ng test` can't find Chrome, either install `chromium-browser` or set
 `CHROME_BIN` to your Chrome/Chromium binary before running — see
 `karma.conf.js`.
+
+The backend suite got noticeably slower starting Phase 12 - "Market This
+Property" tests now trigger real `ffmpeg` video encodes (one per
+language), which take real wall-clock time even for a short reel. This is
+genuine work, not a regression to chase away.
 
 ## Adding a migration
 

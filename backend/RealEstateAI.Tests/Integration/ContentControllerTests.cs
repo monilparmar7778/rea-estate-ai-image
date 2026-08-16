@@ -59,7 +59,7 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var assets = await response.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
-        assets.Should().HaveCount(34); // 11 per-language types (incl. Poster, CarouselImages, Brochure) x 3 languages + 1 English-only calendar
+        assets.Should().HaveCount(37); // 12 per-language types (incl. Poster, CarouselImages, Brochure, ReelVideo) x 3 languages + 1 English-only calendar
         assets!.Should().OnlyContain(a => a.Status == MarketingAssetStatus.Completed);
         assets!.Select(a => a.Language).Distinct().Should().BeEquivalentTo(new[] { ContentLanguage.English, ContentLanguage.Gujarati, ContentLanguage.Hindi });
         assets.Should().ContainSingle(a => a.AssetType == MarketingAssetType.ContentCalendar);
@@ -76,7 +76,7 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
             new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
 
         var assets = await response.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
-        assets.Should().HaveCount(12); // 11 English (incl. Poster, CarouselImages, Brochure) + 1 calendar
+        assets.Should().HaveCount(13); // 12 English (incl. Poster, CarouselImages, Brochure, ReelVideo) + 1 calendar
         assets!.Should().OnlyContain(a => a.Language == ContentLanguage.English);
     }
 
@@ -129,7 +129,7 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
 
         listResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         var assets = await listResponse.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
-        assets.Should().HaveCount(12);
+        assets.Should().HaveCount(13);
     }
 
     [Fact]
@@ -283,6 +283,50 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
+    public async Task Generate_IncludesARealMp4ReelPerLanguage_EvenWithoutAnyPhotoUploaded()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/content/generate", new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var assets = await response.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
+
+        var reel = assets!.Single(a => a.AssetType == MarketingAssetType.ReelVideo);
+        reel.Status.Should().Be(MarketingAssetStatus.Completed);
+        reel.TextContent.Should().BeNull();
+        reel.FileUrl.Should().NotBeNullOrEmpty();
+        reel.FileUrl.Should().EndWith(".mp4");
+
+        // Not a fake video - download it and confirm it's a genuine MP4
+        // container (the "ftyp" box every real MP4 file starts with, a few
+        // bytes in after the box-size field).
+        var videoResponse = await client.GetAsync(reel.FileUrl);
+        videoResponse.StatusCode.Should().Be(HttpStatusCode.OK, $"fetching {reel.FileUrl} should succeed");
+        videoResponse.Content.Headers.ContentType!.MediaType.Should().Be("video/mp4");
+        var videoBytes = await videoResponse.Content.ReadAsByteArrayAsync();
+        videoBytes.Should().NotBeEmpty();
+        System.Text.Encoding.ASCII.GetString(videoBytes, 4, 4).Should().Be("ftyp");
+    }
+
+    [Fact]
+    public async Task Regenerate_OnReelVideoAsset_ProducesAFreshFileAtTheSameAssetId()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
+        var genResponse = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/content/generate", new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var assets = await genResponse.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
+        var original = assets!.Single(a => a.AssetType == MarketingAssetType.ReelVideo);
+
+        var regenResponse = await client.PostAsync($"/api/content/{original.Id}/regenerate", null);
+
+        regenResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var regenerated = await regenResponse.Content.ReadFromJsonAsync<MarketingAssetDto>(JsonOptions);
+        regenerated!.Id.Should().Be(original.Id);
+        regenerated.Status.Should().Be(MarketingAssetStatus.Completed);
+        regenerated.FileUrl.Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
     public async Task Regenerate_OnPosterAsset_ProducesANewFileAtTheSameAssetId()
     {
         var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
@@ -340,12 +384,20 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
         brochure.Status.Should().Be(MarketingAssetStatus.Completed);
         brochure.FileUrl.Should().NotBeNullOrEmpty();
 
+        // ReelVideo is resilient the same way - a bad photo is skipped
+        // (falls back to a gradient scene) rather than failing the whole
+        // video (see ReelRenderingService.NormalizeToJpegAsync).
+        var reel = assets!.Single(a => a.AssetType == MarketingAssetType.ReelVideo);
+        reel.Status.Should().Be(MarketingAssetStatus.Completed);
+        reel.FileUrl.Should().NotBeNullOrEmpty();
+
         // One asset failing never aborts the batch - the AI text assets
         // succeed regardless (unrelated to the corrupt photo).
         var others = assets!.Where(a =>
             a.AssetType != MarketingAssetType.Poster &&
             a.AssetType != MarketingAssetType.CarouselImages &&
-            a.AssetType != MarketingAssetType.Brochure).ToList();
+            a.AssetType != MarketingAssetType.Brochure &&
+            a.AssetType != MarketingAssetType.ReelVideo).ToList();
         others.Should().OnlyContain(a => a.Status == MarketingAssetStatus.Completed);
     }
 

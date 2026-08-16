@@ -39,4 +39,15 @@ public enum MarketingAssetType
     /// Poster. See docs/AI.md's "Brochure PDF".
     /// </summary>
     Brochure = 11,
+
+    /// <summary>
+    /// A real rendered short vertical video (Phase 12) - a photo slideshow
+    /// with crossfade transitions and a price/BHK/location text overlay,
+    /// deliberately separate from ReelScript above (which is the AI-
+    /// generated *voiceover/caption script* text, unchanged since Phase 5),
+    /// same naming pattern as Carousel/CarouselImages. TextContent/Items
+    /// stay empty; FileUrl carries the MP4, same single-file pattern as
+    /// Poster/Brochure. See docs/AI.md's "Reel Video Generator".
+    /// </summary>
+    ReelVideo = 12,
 }

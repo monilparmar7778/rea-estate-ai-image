@@ -18,6 +18,20 @@ aligned with it; nothing here has been provisioned or tested yet.
   (see `infrastructure/docker/nginx.conf` for the static-file/SPA-routing
   half; the Api-facing proxy config is not yet written).
 
+## System dependencies
+
+The Api process requires the **`ffmpeg`** binary on `PATH` (Phase 12's
+Reel Video Generator shells out to it - see [AI.md](AI.md)'s "Reel Video
+Generator" for why a CLI dependency rather than a bundled library). On
+this dev host it's installed as a native package
+(`apt-get install ffmpeg`, Ubuntu's `jammy-updates` build, which includes
+libx264/AAC encoders); `infrastructure/docker/api.Dockerfile` must install
+it the same way in the container image (not yet updated to do so - see
+"Not yet done" below). If `ffmpeg` isn't present, reel generation fails
+per-asset with a sanitized error (same "one asset failing never aborts the
+batch" rule as everything else), it does not crash the API or block the
+rest of "Market This Property".
+
 ## Configuration
 
 All environment-specific values are read from configuration/environment
@@ -33,3 +47,6 @@ repo are explicitly dev-only placeholders (see [SECURITY.md](SECURITY.md)).
 - No Terraform/CloudFormation/IaC.
 - No production Nginx config for the Api.
 - No secrets-manager integration.
+- `infrastructure/docker/api.Dockerfile` does not yet install `ffmpeg` -
+  Docker packaging is Phase 33's scope, not attempted here; noted so it
+  isn't silently missed when that phase lands.

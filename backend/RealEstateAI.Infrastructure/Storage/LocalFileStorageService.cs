@@ -91,6 +91,7 @@ public class LocalFileStorageService : IFileStorageService
         "image/png" => ".png",
         "image/webp" => ".webp",
         "application/pdf" => ".pdf", // Phase 11 brochure output
+        "video/mp4" => ".mp4", // Phase 12 reel output
         _ => throw new ArgumentOutOfRangeException(nameof(contentType), contentType, "Unsupported content type."),
     };
 }

@@ -222,6 +222,26 @@ describe('MarketingContentComponent', () => {
     expect(buttons.some((b) => b.includes('Regenerate'))).toBeTrue();
   });
 
+  it('renders a ReelVideo asset as a real <video> player with a download link', () => {
+    const reel: MarketingAsset = {
+      id: 'reel-1', propertyId: PROPERTY_ID, assetType: 'ReelVideo', language: 'English',
+      status: 'Completed', textContent: null, fileUrl: 'https://example.test/reel.mp4', errorMessage: null,
+      items: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    };
+    flushInitialLoad([], [reel]);
+
+    const video: HTMLVideoElement | null = fixture.nativeElement.querySelector('video[src="https://example.test/reel.mp4"]');
+    expect(video).not.toBeNull();
+    expect(video!.hasAttribute('controls')).toBeTrue();
+
+    const link: HTMLAnchorElement | null = fixture.nativeElement.querySelector('a[href="https://example.test/reel.mp4"]');
+    expect(link).not.toBeNull();
+    expect(link!.textContent).toContain('Download video');
+
+    const buttons: string[] = Array.from(fixture.nativeElement.querySelectorAll('button')).map((b: any) => b.textContent.trim());
+    expect(buttons).not.toContain('Copy');
+  });
+
   it('shows localized job status messages when the UI language is switched', () => {
     flushInitialLoad();
     const languageService = TestBed.inject(LanguageService);

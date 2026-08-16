@@ -40,6 +40,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         MarketingAssetType.Poster,
         MarketingAssetType.CarouselImages,
         MarketingAssetType.Brochure,
+        MarketingAssetType.ReelVideo,
     };
 
     /// <summary>Never a raw exception message - same sanitization rule as image enhancement/job failures.</summary>
@@ -51,12 +52,16 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
     /// <summary>Never a raw exception message - same rule as poster generation.</summary>
     private const string GenericBrochureFailureMessage = "Brochure generation failed. Please try again.";
 
+    /// <summary>Never a raw exception message (e.g. ffmpeg's own stderr) - same rule as poster generation.</summary>
+    private const string GenericReelVideoFailureMessage = "Reel video generation failed. Please try again.";
+
     private readonly IApplicationDbContext _db;
     private readonly IAiContentService _ai;
     private readonly IFileStorageService _fileStorage;
     private readonly IPosterRenderingService _posterRenderer;
     private readonly ICarouselRenderingService _carouselRenderer;
     private readonly IBrochureRenderingService _brochureRenderer;
+    private readonly IReelRenderingService _reelRenderer;
     private readonly ILogger<PropertyMarketingContentService> _logger;
 
     public PropertyMarketingContentService(
@@ -66,6 +71,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         IPosterRenderingService posterRenderer,
         ICarouselRenderingService carouselRenderer,
         IBrochureRenderingService brochureRenderer,
+        IReelRenderingService reelRenderer,
         ILogger<PropertyMarketingContentService> logger)
     {
         _db = db;
@@ -74,6 +80,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         _posterRenderer = posterRenderer;
         _carouselRenderer = carouselRenderer;
         _brochureRenderer = brochureRenderer;
+        _reelRenderer = reelRenderer;
         _logger = logger;
     }
 
@@ -236,6 +243,12 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         if (asset.AssetType == MarketingAssetType.Brochure)
         {
             await RenderBrochureAsync(asset, context, property, ct);
+            return;
+        }
+
+        if (asset.AssetType == MarketingAssetType.ReelVideo)
+        {
+            await RenderReelVideoAsync(asset, context, property, ct);
             return;
         }
 
@@ -445,6 +458,53 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             _logger.LogError(ex, "Brochure generation failed for MarketingAsset {AssetId}", asset.Id);
             asset.Status = MarketingAssetStatus.Failed;
             asset.ErrorMessage = GenericBrochureFailureMessage;
+        }
+    }
+
+    /// <summary>
+    /// Renders the reel video and saves it via IFileStorageService,
+    /// pointing FileUrl at the result - same single-file pattern as
+    /// RenderPosterAsync/RenderBrochureAsync. Opens every available photo
+    /// (best-available/enhanced preferred, in display order) up front,
+    /// same as RenderCarouselImagesAsync; IReelRenderingService degrades a
+    /// single bad photo or a zero-photo property internally rather than
+    /// failing the whole video.
+    /// </summary>
+    private async Task RenderReelVideoAsync(MarketingAsset asset, PropertyContentContext context, Property property, CancellationToken ct)
+    {
+        asset.Status = MarketingAssetStatus.Processing;
+
+        var openedStreams = new List<Stream>();
+        try
+        {
+            var orderedImages = property.Images.OrderBy(i => i.DisplayOrder).ToList();
+            foreach (var image in orderedImages)
+            {
+                var storageKey = image.ProcessedStorageKey ?? image.StorageKey;
+                openedStreams.Add(await _fileStorage.OpenReadAsync(storageKey, ct));
+            }
+
+            var rendered = await _reelRenderer.RenderAsync(context, asset.Language, openedStreams, ct);
+
+            await using var contentStream = new MemoryStream(rendered.Content);
+            var stored = await _fileStorage.SaveAsync(contentStream, "reel", rendered.ContentType, ct);
+
+            asset.FileUrl = stored.Url;
+            asset.ErrorMessage = null;
+            asset.Status = MarketingAssetStatus.Completed;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Reel video generation failed for MarketingAsset {AssetId}", asset.Id);
+            asset.Status = MarketingAssetStatus.Failed;
+            asset.ErrorMessage = GenericReelVideoFailureMessage;
+        }
+        finally
+        {
+            foreach (var stream in openedStreams)
+            {
+                await stream.DisposeAsync();
+            }
         }
     }
 

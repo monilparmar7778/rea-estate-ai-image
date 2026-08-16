@@ -70,7 +70,11 @@ public class MarketingJobsControllerTests : IClassFixture<CustomWebApplicationFa
 
     private static async Task<MarketingJobDto> WaitForTerminalStatusAsync(HttpClient client, Guid jobId, TimeSpan? timeout = null)
     {
-        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(10));
+        // Default raised from 10s (Phase 7) - "Market This Property" now
+        // includes a real ffmpeg video encode per language (Phase 12), and
+        // most tests here request the default 3 languages, so 3 real
+        // encodes plus everything else can take real wall-clock time.
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(60));
         while (DateTime.UtcNow < deadline)
         {
             var response = await client.GetAsync($"/api/marketing-jobs/{jobId}");
@@ -156,11 +160,11 @@ public class MarketingJobsControllerTests : IClassFixture<CustomWebApplicationFa
         finalJob.CompletedAt.Should().BeOnOrAfter(finalJob.StartedAt!.Value); // real elapsed time, not a fake instantaneous jump
 
         // The job actually did the Phase 5 (text) + Phase 9 (poster) +
-        // Phase 10 (carousel) + Phase 11 (brochure) work, not just flipped
-        // a status flag.
+        // Phase 10 (carousel) + Phase 11 (brochure) + Phase 12 (reel)
+        // work, not just flipped a status flag.
         var contentResponse = await client.GetAsync($"/api/properties/{propertyId}/content");
         var assets = await contentResponse.Content.ReadFromJsonAsync<List<object>>();
-        assets.Should().HaveCount(34);
+        assets.Should().HaveCount(37);
     }
 
     [Fact]

@@ -16,6 +16,7 @@ using RealEstateAI.Infrastructure.Persistence;
 using RealEstateAI.Infrastructure.RealTime;
 using RealEstateAI.Infrastructure.Services;
 using RealEstateAI.Infrastructure.Storage;
+using RealEstateAI.Infrastructure.Video;
 
 namespace RealEstateAI.Infrastructure;
 
@@ -59,6 +60,13 @@ public static class DependencyInjection
         // Brochure PDF Generator (Phase 11) - same reasoning: stateless
         // rendering, no external credentials.
         services.AddSingleton<IBrochureRenderingService, BrochureRenderingService>();
+
+        // Reel Video Generator (Phase 12) - stateless too (each call gets
+        // its own temp working directory), but shells out to the system
+        // `ffmpeg` binary rather than a bundled library - see
+        // docs/AI.md's "Reel Video Generator" for the deployment
+        // requirement this creates.
+        services.AddSingleton<IReelRenderingService, ReelRenderingService>();
 
         // Marketing Job Engine (Phase 7) - in-process bounded queue +
         // background worker, no external broker. See docs/AI.md's
