@@ -1,0 +1,28 @@
+<div class="min-h-screen bg-slate-50">
+  <header class="bg-white border-b border-slate-200">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+      <h1 class="text-xl font-bold text-slate-900">RealEstateAI</h1>
+      <div class="flex items-center gap-4">
+        @if (auth.currentUser(); as user) {
+          <span class="text-sm text-slate-600">
+            {{ user.firstName }} {{ user.lastName }}
+            @if (user.organizations[0]; as org) {
+              &middot; {{ org.organizationName }}
+            }
+          </span>
+        }
+        <button (click)="logout()" class="text-sm font-medium text-slate-500 hover:text-slate-800">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-10">
+    <div class="bg-white border border-slate-200 rounded-xl p-10 text-center">
+      <h2 class="text-2xl font-semibold text-slate-900">Welcome to your workspace</h2>
+      <p class="mt-2 text-slate-500">
+        Property management, photo uploads, and the "✨ Market This Property" AI marketing kit
+        are coming up next in the build.
+      </p>
+    </div>
+  </main>
+</div>

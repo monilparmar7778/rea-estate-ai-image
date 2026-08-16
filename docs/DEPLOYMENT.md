@@ -1,0 +1,35 @@
+# Deployment
+
+**Status: not yet implemented / not yet exercised.** This document
+describes the intended target architecture so infrastructure work stays
+aligned with it; nothing here has been provisioned or tested yet.
+
+## Target architecture
+
+- **Compute:** AWS EC2 (or any Docker host) running the containers built
+  from `infrastructure/docker/api.Dockerfile` and `web.Dockerfile`.
+- **Database:** AWS RDS for PostgreSQL.
+- **Object storage:** AWS S3 for property photos and generated assets
+  (`IFileStorageService` → `S3FileStorageService`, selected via
+  `Storage:Provider=S3` / `STORAGE_PROVIDER=S3`).
+- **Cache / background jobs:** managed Redis (e.g. ElastiCache) backing
+  Hangfire.
+- **Reverse proxy / TLS:** Nginx in front of the Api and Web containers
+  (see `infrastructure/docker/nginx.conf` for the static-file/SPA-routing
+  half; the Api-facing proxy config is not yet written).
+
+## Configuration
+
+All environment-specific values are read from configuration/environment
+variables — see `.env.example` for the full list. Nothing production-shaped
+should ever be hardcoded into `appsettings.json` or committed; the
+`appsettings.Development.json` secret/connection string checked into this
+repo are explicitly dev-only placeholders (see [SECURITY.md](SECURITY.md)).
+
+## Not yet done
+
+- No CD pipeline (CI in `.github/workflows/ci.yml` builds and tests only,
+  intentionally does not deploy — see the master spec's Phase 31).
+- No Terraform/CloudFormation/IaC.
+- No production Nginx config for the Api.
+- No secrets-manager integration.

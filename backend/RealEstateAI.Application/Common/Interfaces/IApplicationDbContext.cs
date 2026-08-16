@@ -1,0 +1,18 @@
+using Microsoft.EntityFrameworkCore;
+using RealEstateAI.Domain.Entities;
+
+namespace RealEstateAI.Application.Common.Interfaces;
+
+/// <summary>
+/// Abstraction over the EF Core DbContext so Application-layer services
+/// depend only on this interface, never on Infrastructure directly.
+/// </summary>
+public interface IApplicationDbContext
+{
+    DbSet<User> Users { get; }
+    DbSet<Organization> Organizations { get; }
+    DbSet<OrganizationMember> OrganizationMembers { get; }
+    DbSet<RefreshToken> RefreshTokens { get; }
+
+    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+}

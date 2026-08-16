@@ -1,0 +1,103 @@
+# RealEstateAI India
+
+**AI Marketing Employee for Indian Real-Estate Agents.**
+
+Upload a property's photos and basic details, click **"✨ Market This
+Property"**, and the platform generates a complete marketing kit: enhanced
+photos, virtual staging, bilingual/trilingual descriptions (English,
+Gujarati, Hindi), social captions, posters, a brochure PDF, short reels, and
+a 30-day content calendar.
+
+Primary market: Ahmedabad → Gujarat → India. Built for brokers, agents,
+consultants, builders, and small agencies.
+
+## Project status
+
+This is being built in phases (see the master spec this repo was generated
+from). **Do not assume every phase below "Current status" is implemented —
+check before relying on it.**
+
+| Phase | Area | Status |
+|---|---|---|
+| 0 | Repo/tooling scaffolding | ✅ Done |
+| 1 | Solution structure, DbContext, User/Organization entities | ✅ Done |
+| 2 | Authentication (register/login/refresh/logout/me, JWT) | ✅ Done, tested end-to-end |
+| 3+ | Property management, image upload, AI content engine, marketing jobs, posters, carousel, brochure, reels, calendar, credits, billing, admin, analytics | 🚧 Not started |
+
+Everything marked ✅ has been built for real, compiled, and verified against
+a live Postgres database (not mocked out) — see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
+for how to run and re-verify it yourself.
+
+## Architecture
+
+- **Backend:** ASP.NET Core 8 Web API, Clean Architecture
+  (`RealEstateAI.Api` / `Application` / `Domain` / `Infrastructure` / `Tests`)
+- **Frontend:** Angular 19, standalone components, Tailwind CSS
+- **Database:** PostgreSQL via EF Core
+- **Cache / jobs:** Redis, Hangfire (planned wiring)
+- **Auth:** JWT access tokens + rotating refresh tokens
+- See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full picture and
+  what's still a stub.
+
+## Repository layout
+
+```
+backend/            ASP.NET Core solution (Clean Architecture)
+frontend/
+  real-estate-ai-web/  Angular app
+infrastructure/
+  docker/            Dockerfiles + nginx config for containerized deploys
+  scripts/           start-dev.sh / stop-dev.sh / reset-dev.sh
+docs/                Architecture, API, deployment, security docs
+.github/workflows/   CI pipeline
+```
+
+## Quick start (development)
+
+Prerequisites: .NET 8 SDK, Node 20+, PostgreSQL 14+, Redis. See
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for full setup detail, including
+how this differs when Docker is/isn't available on your machine.
+
+```bash
+# 1. Copy environment template
+cp .env.example .env   # then fill in real values
+
+# 2. Start Postgres/Redis + apply migrations
+./infrastructure/scripts/start-dev.sh
+
+# 3. Run the API
+cd backend/RealEstateAI.Api
+dotnet run
+# -> http://localhost:5299  (Swagger at /swagger, health at /health)
+
+# 4. Run the frontend (new terminal)
+cd frontend/real-estate-ai-web
+npm install
+npm start
+# -> http://localhost:4200
+```
+
+## Testing
+
+```bash
+# Backend (integration tests run against a real Postgres test database)
+cd backend
+dotnet test
+
+# Frontend
+cd frontend/real-estate-ai-web
+npm test
+```
+
+## Documentation
+
+- [ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- [DATABASE.md](docs/DATABASE.md)
+- [API.md](docs/API.md)
+- [DEVELOPMENT.md](docs/DEVELOPMENT.md)
+- [SECURITY.md](docs/SECURITY.md)
+- [DEPLOYMENT.md](docs/DEPLOYMENT.md)
+
+## License
+
+Proprietary — all rights reserved.
