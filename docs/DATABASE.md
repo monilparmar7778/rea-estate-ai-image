@@ -3,7 +3,7 @@
 PostgreSQL via EF Core Code-First migrations
 (`backend/RealEstateAI.Infrastructure/Persistence/Migrations`).
 
-## Current schema (`InitialCreate` migration)
+## Current schema
 
 | Table | Purpose | Key columns |
 |---|---|---|
@@ -11,18 +11,30 @@ PostgreSQL via EF Core Code-First migrations
 | `Users` | Login identity | `Id`, `Email` (unique), `PasswordHash` |
 | `OrganizationMembers` | User↔Organization join with role | `OrganizationId`, `UserId` (unique together), `Role` |
 | `RefreshTokens` | Rotatable JWT refresh tokens | `Token` (unique), `UserId`, `ExpiresAt`, `RevokedAt`, `ReplacedByToken` |
+| `Properties` | A listing | `OrganizationId` (indexed), `Slug` (unique), `Status` (indexed), `CreatedAt` (indexed) |
+| `PropertyAmenities` | Free-text amenities per property | `PropertyId` (indexed), `Name` |
+| `PropertyImages` | Uploaded photos (schema only - upload service not yet built) | `PropertyId` (indexed), `OriginalUrl`, `IsCover` |
 
 All primary keys are `uuid` (GUID), generated client-side
 (`Guid.NewGuid()` in `BaseEntity`). `AuditableEntity` adds `CreatedAt` /
 `UpdatedAt` (UTC), with `UpdatedAt` auto-refreshed by
 `ApplicationDbContext.SaveChangesAsync` on any modified entity.
 
+`ApplicationDbContext.OnModelCreating` explicitly sets `ValueGenerated.Never`
+on every entity's `Id` property. Without this, EF Core's default convention
+for Guid keys is `ValueGeneratedOnAdd`, which misreads a *new* child entity
+added to an already-tracked parent's collection (e.g. adding an amenity to a
+loaded `Property`) as an existing row being modified instead of inserted -
+producing a 0-row `UPDATE` and a `DbUpdateConcurrencyException`. This was
+caught by `PropertiesControllerTests.Update_ThenGet_ReflectsChanges` during
+development; worth knowing before adding another entity with a child
+collection.
+
 ## Planned tables (not yet migrated)
 
-`Property`, `PropertyImage`, `PropertyAmenity`, `MarketingJob`,
-`MarketingAsset`, `AiGeneration`, `ContentItem`, `CreditTransaction`,
-`UsageRecord`, `Plan`, `Subscription`, `Payment`, `Invoice`, `AuditLog` —
-per the product spec, every business table beyond the four above will carry
+`MarketingJob`, `MarketingAsset`, `AiGeneration`, `ContentItem`,
+`CreditTransaction`, `UsageRecord`, `Plan`, `Subscription`, `Payment`,
+`Invoice`, `AuditLog` — per the product spec, every business table carries
 an `OrganizationId` foreign key with an index, to enforce and make cheap
 the multi-tenant isolation queries.
 

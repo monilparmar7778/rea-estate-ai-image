@@ -13,6 +13,9 @@ public interface IApplicationDbContext
     DbSet<Organization> Organizations { get; }
     DbSet<OrganizationMember> OrganizationMembers { get; }
     DbSet<RefreshToken> RefreshTokens { get; }
+    DbSet<Property> Properties { get; }
+    DbSet<PropertyImage> PropertyImages { get; }
+    DbSet<PropertyAmenity> PropertyAmenities { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -1,0 +1,64 @@
+<div class="max-w-6xl mx-auto px-4 py-8">
+  <div class="flex items-center justify-between mb-6">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-900">Properties</h1>
+      <p class="text-sm text-slate-500">{{ totalCount() }} listing{{ totalCount() === 1 ? '' : 's' }}</p>
+    </div>
+    <a
+      routerLink="/properties/new"
+      class="bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition"
+    >
+      + Add Property
+    </a>
+  </div>
+
+  @if (loading()) {
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+      @for (i of [1, 2, 3]; track i) {
+        <div class="bg-white border border-slate-200 rounded-xl h-64 animate-pulse"></div>
+      }
+    </div>
+  } @else if (error()) {
+    <div class="bg-red-50 border border-red-200 text-red-700 rounded-xl p-6 text-center">{{ error() }}</div>
+  } @else if (properties().length === 0) {
+    <div class="bg-white border border-slate-200 rounded-xl p-12 text-center">
+      <h2 class="text-lg font-semibold text-slate-900">No properties yet</h2>
+      <p class="mt-2 text-slate-500">Add your first property to start building its marketing kit.</p>
+      <a routerLink="/properties/new" class="inline-block mt-4 text-brand-600 font-medium hover:underline">
+        + Add Property
+      </a>
+    </div>
+  } @else {
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+      @for (property of properties(); track property.id) {
+        <a
+          [routerLink]="['/properties', property.id]"
+          class="block bg-white border border-slate-200 rounded-xl overflow-hidden hover:shadow-md transition"
+        >
+          <div class="h-40 bg-slate-100 flex items-center justify-center">
+            @if (property.coverImageUrl) {
+              <img [src]="property.coverImageUrl" [alt]="property.title" class="w-full h-full object-cover" />
+            } @else {
+              <span class="text-slate-400 text-sm">No photo yet</span>
+            }
+          </div>
+          <div class="p-4">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium px-2 py-0.5 rounded-full" [class]="statusBadgeClass(property.status)">
+                {{ property.status }}
+              </span>
+              <span class="text-xs text-slate-400">{{ property.transactionType }}</span>
+            </div>
+            <h3 class="mt-2 font-semibold text-slate-900 truncate">{{ property.title }}</h3>
+            <p class="text-sm text-slate-500">
+              @if (property.bhk) { {{ property.bhk }} BHK &middot; }
+              {{ property.area }} {{ property.areaUnit === 'SqFt' ? 'Sq.Ft.' : 'Sq.Yd.' }}
+            </p>
+            <p class="text-sm text-slate-500">{{ property.locality }}, {{ property.city }}</p>
+            <p class="mt-2 text-lg font-bold text-brand-700">{{ formatIndianCurrency(property.price) }}</p>
+          </div>
+        </a>
+      }
+    </div>
+  }
+</div>

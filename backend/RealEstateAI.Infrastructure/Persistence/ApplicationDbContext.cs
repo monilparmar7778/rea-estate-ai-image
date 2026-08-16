@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Domain.Common;
 using RealEstateAI.Domain.Entities;
@@ -15,10 +16,30 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<Organization> Organizations => Set<Organization>();
     public DbSet<OrganizationMember> OrganizationMembers => Set<OrganizationMember>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<Property> Properties => Set<Property>();
+    public DbSet<PropertyImage> PropertyImages => Set<PropertyImage>();
+    public DbSet<PropertyAmenity> PropertyAmenities => Set<PropertyAmenity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
+
+        // Every entity's Id is a client-generated Guid (see BaseEntity), never
+        // database-generated. Without this, EF Core's default convention for
+        // Guid keys is ValueGeneratedOnAdd, which makes it misread a *new*
+        // child entity added to an already-tracked parent's collection (e.g.
+        // Property.Amenities) as an existing one being Modified instead of
+        // Added - producing a 0-row UPDATE and a DbUpdateConcurrencyException
+        // instead of the INSERT it should be.
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            var idProperty = entityType.FindProperty(nameof(BaseEntity.Id));
+            if (idProperty is { ClrType.Name: nameof(Guid) })
+            {
+                idProperty.ValueGenerated = ValueGenerated.Never;
+            }
+        }
+
         base.OnModelCreating(modelBuilder);
     }
 

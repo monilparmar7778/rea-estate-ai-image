@@ -19,6 +19,13 @@
 - **Structured error responses:** unhandled exceptions never leak stack
   traces to the client (`ExceptionHandlingMiddleware`).
 
+- **Organization isolation:** every `Property` query filters by the
+  caller's `OrganizationId` (from the JWT `orgId` claim via
+  `ICurrentUserService`) at a single choke point
+  (`PropertyService.FindOwnedAsync`). A property belonging to another
+  organization returns `404`, identical to a nonexistent one - it is never
+  distinguishable, and never a `403` that would confirm the ID's existence.
+
 ## Verified by tests
 
 `RealEstateAI.Tests/Integration/AuthControllerTests.cs` asserts, against a
@@ -29,15 +36,14 @@ real database:
 - A used refresh token cannot be replayed (401 on second use).
 - Logout revokes the refresh token (401 on refresh after logout).
 
+`RealEstateAI.Tests/Integration/PropertiesControllerTests.cs` includes the
+critical multi-tenancy test named in the product spec:
+`CrossOrganizationAccess_IsAlwaysRejected` creates a property under
+Organization B, then asserts Organization A gets `404` on `GET`, `PUT`, and
+`DELETE` against it, and that B's property is left untouched afterward.
+
 ## Planned / not yet implemented
 
-- **Organization isolation on business data:** once `Property` and other
-  tenant-scoped entities exist, every query touching them MUST filter by
-  the caller's `OrganizationId` (from the JWT `orgId` claim via
-  `ICurrentUserService`). This is the most important security property of
-  the whole system once Phase 3 begins, and needs an explicit
-  cross-organization-access test (Org A must never read/write Org B's
-  data) before it ships.
 - Rate limiting, security headers (HSTS, CSP, etc.), file upload validation
   (MIME/signature/size), audit logging — all designed into the phase plan
   but not yet coded.

@@ -1,0 +1,86 @@
+export type PropertyType =
+  | 'Apartment' | 'Villa' | 'Plot' | 'Commercial' | 'Office'
+  | 'Shop' | 'Warehouse' | 'Land' | 'IndependentHouse' | 'Other';
+
+export type TransactionType = 'Sale' | 'Rent' | 'Lease';
+export type AreaUnit = 'SqFt' | 'SqYd';
+export type Furnishing = 'Unfurnished' | 'SemiFurnished' | 'FullyFurnished';
+export type PropertyStatus = 'Draft' | 'Active' | 'UnderOffer' | 'Sold' | 'Rented' | 'Inactive';
+
+export interface PropertySummary {
+  id: string;
+  title: string;
+  slug: string;
+  propertyType: PropertyType;
+  transactionType: TransactionType;
+  bhk: number | null;
+  price: number;
+  area: number;
+  areaUnit: AreaUnit;
+  city: string;
+  locality: string;
+  status: PropertyStatus;
+  coverImageUrl: string | null;
+}
+
+export interface Property {
+  id: string;
+  title: string;
+  slug: string;
+  propertyType: PropertyType;
+  transactionType: TransactionType;
+  bhk: number | null;
+  price: number;
+  area: number;
+  areaUnit: AreaUnit;
+  city: string;
+  locality: string;
+  address: string | null;
+  description: string | null;
+  furnishing: Furnishing | null;
+  floor: number | null;
+  totalFloors: number | null;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  parking: number | null;
+  reraNumber: string | null;
+  builderName: string | null;
+  possessionDate: string | null;
+  status: PropertyStatus;
+  amenities: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertPropertyRequest {
+  title: string;
+  propertyType: PropertyType;
+  transactionType: TransactionType;
+  bhk: number | null;
+  price: number;
+  area: number;
+  areaUnit: AreaUnit;
+  city: string;
+  locality: string;
+  address: string | null;
+  description: string | null;
+  furnishing: Furnishing | null;
+  floor: number | null;
+  totalFloors: number | null;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  parking: number | null;
+  reraNumber: string | null;
+  builderName: string | null;
+  possessionDate: string | null;
+  status: PropertyStatus;
+  amenities: string[];
+}
+
+export interface PagedResult<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+}

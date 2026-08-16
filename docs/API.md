@@ -15,6 +15,25 @@ Base URL (dev): `http://localhost:5299/api`. Interactive docs at
 | POST | `/auth/logout` | none (body: `refreshToken`) | Revokes the refresh token. |
 | GET | `/auth/me` | Bearer JWT | Returns the current user + their organization memberships. |
 
+### Properties (`/api/properties`)
+
+All routes require a Bearer JWT and are scoped to the caller's organization
+(from the `orgId` claim) — a property belonging to another organization is
+indistinguishable from one that doesn't exist (`404`), never a `403`. See
+[SECURITY.md](SECURITY.md).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/properties?page=&pageSize=` | Paginated list (`PagedResult<PropertySummary>`), newest first. `pageSize` clamped to 1–100. |
+| GET | `/properties/{id}` | Full property detail, including amenities. |
+| POST | `/properties` | Create. Auto-generates a unique slug from title+city. |
+| PUT | `/properties/{id}` | Full update (replace). |
+| DELETE | `/properties/{id}` | Delete (cascades to its amenities/images). |
+
+Enums (`propertyType`, `transactionType`, `areaUnit`, `furnishing`,
+`status`) are serialized as their string names (e.g. `"Apartment"`), not
+raw integers — see `Program.cs`'s `JsonStringEnumConverter` registration.
+
 ### System
 
 | Method | Path | Description |
@@ -34,7 +53,7 @@ stack trace.
 
 ## Planned endpoints (not yet implemented)
 
-`/api/properties` (CRUD), `/api/properties/{id}/images`,
+`/api/properties/{id}/images` (upload/reorder/set-cover),
 `/api/properties/{id}/marketing/generate` (+ SignalR `MarketingJobHub` for
 progress), public `/property/{slug}`, admin routes, billing/credits routes.
-See the product spec's Phase 3+ for the full intended surface.
+See the product spec's Phase 4+ for the full intended surface.

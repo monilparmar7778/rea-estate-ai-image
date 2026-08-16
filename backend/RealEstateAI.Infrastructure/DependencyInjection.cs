@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Features.Auth;
+using RealEstateAI.Application.Features.Properties;
 using RealEstateAI.Infrastructure.Persistence;
 using RealEstateAI.Infrastructure.Services;
 
@@ -26,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IPropertyService, PropertyService>();
 
         return services;
     }

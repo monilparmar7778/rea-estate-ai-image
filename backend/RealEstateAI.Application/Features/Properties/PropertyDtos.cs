@@ -1,0 +1,71 @@
+using RealEstateAI.Domain.Enums;
+
+namespace RealEstateAI.Application.Features.Properties;
+
+/// <summary>Card-sized shape for property listing pages.</summary>
+public record PropertySummaryDto(
+    Guid Id,
+    string Title,
+    string Slug,
+    PropertyType PropertyType,
+    TransactionType TransactionType,
+    int? Bhk,
+    decimal Price,
+    decimal Area,
+    AreaUnit AreaUnit,
+    string City,
+    string Locality,
+    PropertyStatus Status,
+    string? CoverImageUrl);
+
+public record PropertyDto(
+    Guid Id,
+    string Title,
+    string Slug,
+    PropertyType PropertyType,
+    TransactionType TransactionType,
+    int? Bhk,
+    decimal Price,
+    decimal Area,
+    AreaUnit AreaUnit,
+    string City,
+    string Locality,
+    string? Address,
+    string? Description,
+    Furnishing? Furnishing,
+    int? Floor,
+    int? TotalFloors,
+    int? Bedrooms,
+    int? Bathrooms,
+    int? Parking,
+    string? ReraNumber,
+    string? BuilderName,
+    DateTime? PossessionDate,
+    PropertyStatus Status,
+    IReadOnlyList<string> Amenities,
+    DateTime CreatedAt,
+    DateTime UpdatedAt);
+
+public record UpsertPropertyRequest(
+    string Title,
+    PropertyType PropertyType,
+    TransactionType TransactionType,
+    int? Bhk,
+    decimal Price,
+    decimal Area,
+    AreaUnit AreaUnit,
+    string City,
+    string Locality,
+    string? Address,
+    string? Description,
+    Furnishing? Furnishing,
+    int? Floor,
+    int? TotalFloors,
+    int? Bedrooms,
+    int? Bathrooms,
+    int? Parking,
+    string? ReraNumber,
+    string? BuilderName,
+    DateTime? PossessionDate,
+    PropertyStatus Status,
+    IReadOnlyList<string>? Amenities);

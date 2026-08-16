@@ -16,5 +16,25 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./features/dashboard/dashboard.component').then((m) => m.DashboardComponent),
   },
+  {
+    path: 'properties',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/properties/property-list/property-list.component').then((m) => m.PropertyListComponent),
+  },
+  {
+    path: 'properties/new',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/properties/property-form/property-form.component').then((m) => m.PropertyFormComponent),
+  },
+  {
+    path: 'properties/:id/edit',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/properties/property-form/property-form.component').then((m) => m.PropertyFormComponent),
+  },
+  {
+    path: 'properties/:id',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/properties/property-detail/property-detail.component').then((m) => m.PropertyDetailComponent),
+  },
   { path: '**', redirectTo: 'login' },
 ];

@@ -59,12 +59,39 @@ the in-memory provider doesn't reproduce.
 - Tailwind CSS 3 (not v4) — chosen for stability with the current Angular
   PostCSS build pipeline.
 
+## API JSON conventions
+
+Enums are serialized as their string names (`"Apartment"`, not `0`) via a
+global `JsonStringEnumConverter` registered in `Program.cs`'s
+`AddControllers().AddJsonOptions(...)`. Without it, System.Text.Json's
+default is raw integers — self-documenting in Swagger and safe against enum
+reordering, but any test/client code that builds its own
+`JsonSerializerOptions` (rather than using `HttpClient`'s defaults) must
+include the same converter, and must base it on
+`new JsonSerializerOptions(JsonSerializerDefaults.Web)` rather than a bare
+`new JsonSerializerOptions()` - the `Web` defaults are what give
+`HttpClient`'s own JSON extension methods their camelCase + case-insensitive
+property matching, and a bare options object silently fails to match any
+property at all rather than throwing. See
+`RealEstateAI.Tests/Integration/PropertiesControllerTests.cs`'s
+`JsonOptions` field.
+
+## Frontend control-flow gotcha
+
+Angular's `@if (expr; as alias)` binding works on the first `@if` in a
+chain but is **not** honored on an `@else if` branch — the alias silently
+never binds rather than erroring at the call site (it does fail at
+compile time with a "property does not exist" error on first use, just not
+where you'd expect). Structure it as `@else { @if (expr; as alias) { ... } }`
+instead. See `property-detail.component.html`.
+
 ## What's built vs. planned
 
-See the status table in the root [README.md](../README.md). Only Phases
-0–2 (repo scaffolding, foundation entities, authentication) are implemented
-and verified as of this writing. Property management, image storage, the AI
-content/image engines, marketing jobs, posters/carousel/brochure/reel
-generation, credits, billing, admin, and analytics are designed into this
-document's structure (see the `Domain`/`Application` layering above, which
-is meant to hold them) but not yet coded — do not assume their existence.
+See the status table in the root [README.md](../README.md). Phases 0–3
+(repo scaffolding, foundation entities, authentication, property
+management) are implemented and verified as of this writing. Image
+storage, the AI content/image engines, marketing jobs,
+posters/carousel/brochure/reel generation, credits, billing, admin, and
+analytics are designed into this document's structure (see the
+`Domain`/`Application` layering above, which is meant to hold them) but not
+yet coded — do not assume their existence.

@@ -22,7 +22,8 @@ check before relying on it.**
 | 0 | Repo/tooling scaffolding | ✅ Done |
 | 1 | Solution structure, DbContext, User/Organization entities | ✅ Done |
 | 2 | Authentication (register/login/refresh/logout/me, JWT) | ✅ Done, tested end-to-end |
-| 3+ | Property management, image upload, AI content engine, marketing jobs, posters, carousel, brochure, reels, calendar, credits, billing, admin, analytics | 🚧 Not started |
+| 3 | Property management (CRUD, org isolation, list/detail/create/edit UI) | ✅ Done, tested end-to-end |
+| 4+ | Image upload, AI content engine, marketing jobs, posters, carousel, brochure, reels, calendar, credits, billing, admin, analytics | 🚧 Not started |
 
 Everything marked ✅ has been built for real, compiled, and verified against
 a live Postgres database (not mocked out) — see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)

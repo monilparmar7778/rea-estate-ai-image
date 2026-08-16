@@ -1,0 +1,121 @@
+<div class="max-w-4xl mx-auto px-4 py-8">
+  <a routerLink="/properties" class="text-sm text-slate-500 hover:text-slate-800">&larr; Back to properties</a>
+
+  @if (loading()) {
+    <div class="mt-6 bg-white border border-slate-200 rounded-xl p-10 text-center text-slate-500">Loading...</div>
+  } @else if (error()) {
+    <div class="mt-6 bg-red-50 border border-red-200 text-red-700 rounded-xl p-6 text-center">{{ error() }}</div>
+  } @else {
+    @if (property(); as p) {
+      <div class="mt-4 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+        <div>
+          <h1 class="text-2xl font-bold text-slate-900">{{ p.title }}</h1>
+          <p class="text-slate-500">{{ p.locality }}, {{ p.city }}</p>
+        </div>
+        <div class="flex gap-2 shrink-0">
+          <a [routerLink]="['/properties', p.id, 'edit']"
+            class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 transition">
+            Edit
+          </a>
+          <button (click)="deleteProperty()" [disabled]="deleting()"
+            class="px-4 py-2 rounded-lg border border-red-200 text-red-600 text-sm font-medium hover:bg-red-50 transition disabled:opacity-60">
+            Delete
+          </button>
+        </div>
+      </div>
+
+      <!-- Market This Property CTA -->
+      <div class="mt-6 bg-gradient-to-r from-brand-600 to-brand-700 rounded-xl p-6 text-white flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <h2 class="text-lg font-bold">✨ Market This Property</h2>
+          <p class="text-brand-50 text-sm mt-1">
+            One click generates the full marketing kit: descriptions, social posts, posters, brochure, and reels
+            in English, Gujarati, and Hindi.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled
+          title="The AI marketing engine is still being built - see the project roadmap."
+          class="bg-white/20 text-white font-semibold px-5 py-2.5 rounded-lg cursor-not-allowed whitespace-nowrap"
+        >
+          Coming soon
+        </button>
+      </div>
+
+      <div class="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white border border-slate-200 rounded-xl p-5">
+          <p class="text-xs text-slate-400 uppercase tracking-wide">Price</p>
+          <p class="text-xl font-bold text-brand-700 mt-1">{{ formatIndianCurrency(p.price) }}</p>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-xl p-5">
+          <p class="text-xs text-slate-400 uppercase tracking-wide">Area</p>
+          <p class="text-xl font-bold text-slate-900 mt-1">{{ p.area }} {{ p.areaUnit === 'SqFt' ? 'Sq.Ft.' : 'Sq.Yd.' }}</p>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-xl p-5">
+          <p class="text-xs text-slate-400 uppercase tracking-wide">Configuration</p>
+          <p class="text-xl font-bold text-slate-900 mt-1">{{ p.bhk ? p.bhk + ' BHK' : p.propertyType }}</p>
+        </div>
+      </div>
+
+      <div class="mt-6 bg-white border border-slate-200 rounded-xl p-6">
+        <h3 class="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-4">Details</h3>
+        <dl class="grid grid-cols-2 sm:grid-cols-3 gap-y-4 text-sm">
+          <div><dt class="text-slate-400">Type</dt><dd class="text-slate-900">{{ p.propertyType }}</dd></div>
+          <div><dt class="text-slate-400">Transaction</dt><dd class="text-slate-900">{{ p.transactionType }}</dd></div>
+          <div><dt class="text-slate-400">Status</dt><dd class="text-slate-900">{{ p.status }}</dd></div>
+          @if (p.furnishing) {
+            <div><dt class="text-slate-400">Furnishing</dt><dd class="text-slate-900">{{ p.furnishing }}</dd></div>
+          }
+          @if (p.floor !== null) {
+            <div>
+              <dt class="text-slate-400">Floor</dt>
+              <dd class="text-slate-900">
+                {{ p.floor }}
+                @if (p.totalFloors) {
+                  of {{ p.totalFloors }}
+                }
+              </dd>
+            </div>
+          }
+          @if (p.bedrooms !== null) {
+            <div><dt class="text-slate-400">Bedrooms</dt><dd class="text-slate-900">{{ p.bedrooms }}</dd></div>
+          }
+          @if (p.bathrooms !== null) {
+            <div><dt class="text-slate-400">Bathrooms</dt><dd class="text-slate-900">{{ p.bathrooms }}</dd></div>
+          }
+          @if (p.parking !== null) {
+            <div><dt class="text-slate-400">Parking</dt><dd class="text-slate-900">{{ p.parking }}</dd></div>
+          }
+          @if (p.reraNumber) {
+            <div><dt class="text-slate-400">RERA</dt><dd class="text-slate-900">{{ p.reraNumber }}</dd></div>
+          }
+          @if (p.builderName) {
+            <div><dt class="text-slate-400">Builder</dt><dd class="text-slate-900">{{ p.builderName }}</dd></div>
+          }
+          @if (p.possessionDate) {
+            <div><dt class="text-slate-400">Possession</dt><dd class="text-slate-900">{{ p.possessionDate | date }}</dd></div>
+          }
+        </dl>
+
+        @if (p.description) {
+          <div class="mt-6">
+            <h4 class="text-slate-400 text-sm mb-1">Description</h4>
+            <p class="text-slate-700">{{ p.description }}</p>
+          </div>
+        }
+
+        @if (p.amenities.length > 0) {
+          <div class="mt-6">
+            <h4 class="text-slate-400 text-sm mb-2">Amenities</h4>
+            <div class="flex flex-wrap gap-2">
+              @for (a of p.amenities; track a) {
+                <span class="text-xs bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full">{{ a }}</span>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    }
+  }
+</div>

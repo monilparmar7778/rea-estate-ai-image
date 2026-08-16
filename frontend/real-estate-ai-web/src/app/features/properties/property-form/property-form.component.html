@@ -1,0 +1,188 @@
+<div class="max-w-3xl mx-auto px-4 py-8">
+  <div class="mb-6">
+    <a routerLink="/properties" class="text-sm text-slate-500 hover:text-slate-800">&larr; Back to properties</a>
+    <h1 class="text-2xl font-bold text-slate-900 mt-2">
+      {{ editingId() ? 'Edit Property' : 'Add Property' }}
+    </h1>
+  </div>
+
+  @if (loading()) {
+    <div class="bg-white border border-slate-200 rounded-xl p-10 text-center text-slate-500">Loading...</div>
+  } @else {
+    <form [formGroup]="form" (ngSubmit)="submit()" class="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-8">
+
+      <!-- Basic info -->
+      <section class="space-y-4">
+        <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wide">Basic Information</h2>
+
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Title</label>
+          <input formControlName="title" placeholder="3 BHK Premium Apartment"
+            class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Property Type</label>
+            <select formControlName="propertyType"
+              class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500">
+              @for (t of propertyTypes; track t) { <option [value]="t">{{ t }}</option> }
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Transaction Type</label>
+            <select formControlName="transactionType"
+              class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500">
+              @for (t of transactionTypes; track t) { <option [value]="t">{{ t }}</option> }
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">BHK</label>
+            <input type="number" formControlName="bhk"
+              class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Price (₹)</label>
+            <input type="number" formControlName="price"
+              class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Status</label>
+            <select formControlName="status"
+              class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500">
+              @for (s of statusOptions; track s) { <option [value]="s">{{ s }}</option> }
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Area</label>
+            <input type="number" formControlName="area"
+              class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Area Unit</label>
+            <select formControlName="areaUnit"
+              class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500">
+              <option value="SqFt">Sq.Ft.</option>
+              <option value="SqYd">Sq.Yd.</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- Location -->
+      <section class="space-y-4">
+        <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wide">Location</h2>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">City</label>
+            <input formControlName="city"
+              class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Locality</label>
+            <input formControlName="locality" placeholder="Satellite"
+              class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Address (optional)</label>
+          <input formControlName="address"
+            class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+        </div>
+      </section>
+
+      <!-- Specifications -->
+      <section class="space-y-4">
+        <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wide">Specifications</h2>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Furnishing</label>
+            <select formControlName="furnishing"
+              class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500">
+              <option [ngValue]="null">Not specified</option>
+              <option value="Unfurnished">Unfurnished</option>
+              <option value="SemiFurnished">Semi Furnished</option>
+              <option value="FullyFurnished">Fully Furnished</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Floor / Total Floors</label>
+            <div class="flex gap-2">
+              <input type="number" formControlName="floor" placeholder="Floor"
+                class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              <input type="number" formControlName="totalFloors" placeholder="of"
+                class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Bedrooms</label>
+            <input type="number" formControlName="bedrooms"
+              class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Bathrooms</label>
+            <input type="number" formControlName="bathrooms"
+              class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Parking</label>
+            <input type="number" formControlName="parking"
+              class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Amenities (comma separated)</label>
+          <input formControlName="amenitiesText" placeholder="Lift, 24x7 Security, Parking, Gym"
+            class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Description (optional)</label>
+          <textarea formControlName="description" rows="3"
+            class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+        </div>
+      </section>
+
+      <!-- Builder / legal -->
+      <section class="space-y-4">
+        <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wide">Builder &amp; Legal (optional)</h2>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">RERA Number</label>
+            <input formControlName="reraNumber"
+              class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Builder Name</label>
+            <input formControlName="builderName"
+              class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Possession Date</label>
+          <input type="date" formControlName="possessionDate"
+            class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+        </div>
+      </section>
+
+      @if (errorMessage()) {
+        <p class="text-sm text-red-600">{{ errorMessage() }}</p>
+      }
+
+      <div class="flex justify-end gap-3">
+        <a routerLink="/properties" class="px-5 py-2.5 rounded-lg text-slate-600 hover:bg-slate-100 transition">Cancel</a>
+        <button type="submit" [disabled]="saving()"
+          class="bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white font-semibold px-6 py-2.5 rounded-lg transition">
+          {{ saving() ? 'Saving...' : editingId() ? 'Save Changes' : 'Add Property' }}
+        </button>
+      </div>
+    </form>
+  }
+</div>
