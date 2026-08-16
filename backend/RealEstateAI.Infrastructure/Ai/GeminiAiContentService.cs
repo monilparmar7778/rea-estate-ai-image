@@ -1,8 +1,10 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Features.Content;
 using RealEstateAI.Domain.Enums;
 
@@ -36,12 +38,14 @@ public class GeminiAiContentService : IAiContentService
     private readonly HttpClient _http;
     private readonly GeminiSettings _settings;
     private readonly ILogger<GeminiAiContentService> _logger;
+    private readonly ILanguageService _languageService;
 
-    public GeminiAiContentService(HttpClient http, IOptions<GeminiSettings> settings, ILogger<GeminiAiContentService> logger)
+    public GeminiAiContentService(HttpClient http, IOptions<GeminiSettings> settings, ILogger<GeminiAiContentService> logger, ILanguageService languageService)
     {
         _http = http;
         _settings = settings.Value;
         _logger = logger;
+        _languageService = languageService;
     }
 
     public string ProviderName => "Gemini";
@@ -163,21 +167,27 @@ public class GeminiAiContentService : IAiContentService
         }
     }
 
-    private static string LanguageInstruction(ContentLanguage language) => language switch
+    /// <summary>
+    /// Language names/native scripts come from the shared ILanguageService
+    /// (the canonical source - see Application/Common/Interfaces/ILanguageService.cs)
+    /// rather than a second hardcoded switch statement here.
+    /// </summary>
+    private string LanguageInstruction(ContentLanguage language)
     {
-        ContentLanguage.Gujarati => "Respond entirely in natural, fluent Gujarati, written in Gujarati script (ગુજરાતી), as commonly used in Indian real-estate marketing.",
-        ContentLanguage.Hindi => "Respond entirely in natural, fluent Hindi, written in Devanagari script (हिन्दी), as commonly used in Indian real-estate marketing.",
-        _ => "Respond in English.",
-    };
+        if (language == ContentLanguage.English)
+        {
+            return "Respond in English.";
+        }
 
-    private static string LanguageName(ContentLanguage language) => language switch
-    {
-        ContentLanguage.Gujarati => "Gujarati",
-        ContentLanguage.Hindi => "Hindi",
-        _ => "English",
-    };
+        var name = _languageService.GetLanguageName(language);
+        var nativeName = _languageService.GetNativeLanguageName(language);
+        var script = language == ContentLanguage.Hindi ? "Devanagari script" : $"{name} script";
+        return $"Respond entirely in natural, fluent {name}, written in {script} ({nativeName}), as commonly used in Indian real-estate marketing.";
+    }
 
-    private static string BuildFactsBlock(PropertyContentContext context)
+    private string LanguageName(ContentLanguage language) => _languageService.GetLanguageName(language);
+
+    private string BuildFactsBlock(PropertyContentContext context)
     {
         var lines = new List<string>
         {

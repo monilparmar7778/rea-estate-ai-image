@@ -1,14 +1,16 @@
+<app-header />
+
 <div class="max-w-6xl mx-auto px-4 py-8">
   <div class="flex items-center justify-between mb-6">
     <div>
-      <h1 class="text-2xl font-bold text-slate-900">Properties</h1>
+      <h1 class="text-2xl font-bold text-slate-900">{{ lang.t('properties.title') }}</h1>
       <p class="text-sm text-slate-500">{{ totalCount() }} listing{{ totalCount() === 1 ? '' : 's' }}</p>
     </div>
     <a
       routerLink="/properties/new"
       class="bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition"
     >
-      + Add Property
+      {{ lang.t('properties.addProperty') }}
     </a>
   </div>
 
@@ -19,13 +21,13 @@
       }
     </div>
   } @else if (error()) {
-    <div class="bg-red-50 border border-red-200 text-red-700 rounded-xl p-6 text-center">{{ error() }}</div>
+    <div class="bg-red-50 border border-red-200 text-red-700 rounded-xl p-6 text-center">{{ lang.t('properties.loadError') }}</div>
   } @else if (properties().length === 0) {
     <div class="bg-white border border-slate-200 rounded-xl p-12 text-center">
-      <h2 class="text-lg font-semibold text-slate-900">No properties yet</h2>
-      <p class="mt-2 text-slate-500">Add your first property to start building its marketing kit.</p>
+      <h2 class="text-lg font-semibold text-slate-900">{{ lang.t('properties.noProperties') }}</h2>
+      <p class="mt-2 text-slate-500">{{ lang.t('properties.noPropertiesHint') }}</p>
       <a routerLink="/properties/new" class="inline-block mt-4 text-brand-600 font-medium hover:underline">
-        + Add Property
+        {{ lang.t('properties.addProperty') }}
       </a>
     </div>
   } @else {
@@ -45,9 +47,9 @@
           <div class="p-4">
             <div class="flex items-center justify-between">
               <span class="text-xs font-medium px-2 py-0.5 rounded-full" [class]="statusBadgeClass(property.status)">
-                {{ property.status }}
+                {{ formatPropertyStatus(property.status) }}
               </span>
-              <span class="text-xs text-slate-400">{{ property.transactionType }}</span>
+              <span class="text-xs text-slate-400">{{ formatTransactionType(property.transactionType) }}</span>
             </div>
             <h3 class="mt-2 font-semibold text-slate-900 truncate">{{ property.title }}</h3>
             <p class="text-sm text-slate-500">

@@ -37,6 +37,10 @@ public static class DependencyInjection
         services.AddScoped<IPropertyImageService, PropertyImageService>();
         services.AddScoped<IPropertyMarketingContentService, PropertyMarketingContentService>();
 
+        // Stateless lookup table - safe as a singleton, and shared by both
+        // AI providers plus anything else that needs language metadata.
+        services.AddSingleton<ILanguageService, LanguageService>();
+
         services.Configure<GeminiSettings>(configuration.GetSection("Ai:Gemini"));
 
         // Accept the plain GEMINI_API_KEY env var (as named in the product

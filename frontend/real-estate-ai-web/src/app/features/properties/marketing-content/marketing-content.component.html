@@ -1,14 +1,13 @@
 <div class="mt-6">
   @if (loading()) {
-    <div class="bg-white border border-slate-200 rounded-xl p-6 text-center text-slate-500">Loading marketing kit...</div>
+    <div class="bg-white border border-slate-200 rounded-xl p-6 text-center text-slate-500">{{ uiLang.t('marketing.loading') }}</div>
   } @else if (!hasContent() && !generating()) {
     <!-- Market This Property CTA -->
     <div class="bg-gradient-to-r from-brand-600 to-brand-700 rounded-xl p-6 text-white flex items-center justify-between gap-4 flex-wrap">
       <div>
-        <h2 class="text-lg font-bold">✨ Market This Property</h2>
+        <h2 class="text-lg font-bold">{{ uiLang.t('marketing.ctaTitle') }}</h2>
         <p class="text-brand-50 text-sm mt-1">
-          One click generates the full marketing kit: descriptions, social posts, a carousel, reel script, and a
-          30-day content calendar - in English, Gujarati, and Hindi.
+          {{ uiLang.t('marketing.ctaSubtitle') }}
         </p>
       </div>
       <button
@@ -16,7 +15,7 @@
         (click)="marketThisProperty()"
         class="bg-white text-brand-700 font-semibold px-5 py-2.5 rounded-lg hover:bg-brand-50 transition whitespace-nowrap"
       >
-        Generate Marketing Kit
+        {{ uiLang.t('marketing.generateButton') }}
       </button>
     </div>
   }
@@ -25,7 +24,7 @@
     <div class="bg-white border border-slate-200 rounded-xl p-8 text-center">
       <div class="inline-block h-8 w-8 border-4 border-brand-200 border-t-brand-600 rounded-full animate-spin"></div>
       <p class="mt-4 text-slate-700 font-medium">{{ generationStageLabel() }}</p>
-      <p class="mt-1 text-sm text-slate-400">This can take a moment - please don't close this page.</p>
+      <p class="mt-1 text-sm text-slate-400">{{ uiLang.t('marketing.pleaseWait') }}</p>
     </div>
   }
 
@@ -36,7 +35,7 @@
   @if (hasContent()) {
     <div class="bg-white border border-slate-200 rounded-xl overflow-hidden">
       <div class="flex items-center justify-between px-6 py-4 border-b border-slate-200 flex-wrap gap-3">
-        <h2 class="font-bold text-slate-900">Marketing Content</h2>
+        <h2 class="font-bold text-slate-900">{{ uiLang.t('marketing.title') }}</h2>
         <div class="flex items-center gap-2">
           @for (lang of languages; track lang) {
             <button
@@ -53,7 +52,7 @@
         </div>
         @if (!generating()) {
           <button type="button" (click)="marketThisProperty()" class="text-sm text-brand-600 font-medium hover:underline">
-            Regenerate all
+            {{ uiLang.t('marketing.regenerateAll') }}
           </button>
         }
       </div>
@@ -65,10 +64,10 @@
               <h3 class="font-semibold text-slate-900 text-sm">{{ assetTypeLabels[asset.assetType] }}</h3>
               @switch (asset.status) {
                 @case ('Failed') {
-                  <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-red-100 text-red-700">Failed</span>
+                  <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-red-100 text-red-700">{{ uiLang.t('marketing.failed') }}</span>
                 }
                 @case ('Processing') {
-                  <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">Generating...</span>
+                  <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">{{ uiLang.t('marketing.generating') }}</span>
                 }
               }
             </div>
@@ -92,7 +91,7 @@
                 [disabled]="asset.status !== 'Completed'"
                 class="text-xs font-medium text-slate-500 hover:text-slate-800 disabled:opacity-40"
               >
-                {{ copiedAssetId() === asset.id ? 'Copied!' : 'Copy' }}
+                {{ copiedAssetId() === asset.id ? uiLang.t('marketing.copied') : uiLang.t('marketing.copy') }}
               </button>
               <button
                 type="button"
@@ -100,7 +99,7 @@
                 [disabled]="regeneratingAssetId() === asset.id"
                 class="text-xs font-medium text-brand-600 hover:underline disabled:opacity-40"
               >
-                {{ regeneratingAssetId() === asset.id ? 'Regenerating...' : 'Regenerate' }}
+                {{ regeneratingAssetId() === asset.id ? uiLang.t('marketing.regenerating') : uiLang.t('marketing.regenerate') }}
               </button>
             </div>
           </div>
@@ -112,7 +111,7 @@
           <div class="flex items-center justify-between mb-3">
             <h3 class="font-semibold text-slate-900 text-sm">{{ assetTypeLabels['ContentCalendar'] }}</h3>
             <button type="button" (click)="regenerate(calendar)" class="text-xs font-medium text-brand-600 hover:underline">
-              Regenerate
+              {{ uiLang.t('marketing.regenerate') }}
             </button>
           </div>
           <div class="overflow-x-auto">

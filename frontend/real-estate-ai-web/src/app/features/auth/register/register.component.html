@@ -1,8 +1,12 @@
 <div class="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-10">
   <div class="w-full max-w-md">
+    <div class="flex justify-center mb-4">
+      <app-language-selector />
+    </div>
+
     <div class="text-center mb-8">
       <h1 class="text-3xl font-bold text-slate-900">RealEstateAI</h1>
-      <p class="mt-2 text-slate-500">Create your real-estate workspace</p>
+      <p class="mt-2 text-slate-500">{{ lang.t('auth.registerTagline') }}</p>
     </div>
 
     <div class="bg-white shadow-sm border border-slate-200 rounded-xl p-8">
@@ -34,7 +38,7 @@
         </div>
 
         <div>
-          <label class="block text-sm font-medium text-slate-700 mb-1">Email</label>
+          <label class="block text-sm font-medium text-slate-700 mb-1">{{ lang.t('auth.email') }}</label>
           <input
             type="email"
             formControlName="email"
@@ -53,7 +57,7 @@
         </div>
 
         <div>
-          <label class="block text-sm font-medium text-slate-700 mb-1">Password</label>
+          <label class="block text-sm font-medium text-slate-700 mb-1">{{ lang.t('auth.password') }}</label>
           <input
             type="password"
             formControlName="password"
@@ -71,14 +75,14 @@
           [disabled]="loading()"
           class="w-full bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white font-semibold py-2.5 rounded-lg transition"
         >
-          {{ loading() ? 'Creating workspace...' : 'Create Workspace' }}
+          {{ loading() ? lang.t('auth.creatingWorkspace') : lang.t('auth.createWorkspace') }}
         </button>
       </form>
     </div>
 
     <p class="text-center text-sm text-slate-500 mt-6">
-      Already have an account?
-      <a routerLink="/login" class="text-brand-600 font-medium hover:underline">Sign in</a>
+      {{ lang.t('auth.alreadyHaveAccount') }}
+      <a routerLink="/login" class="text-brand-600 font-medium hover:underline">{{ lang.t('auth.signInLink') }}</a>
     </p>
   </div>
 </div>

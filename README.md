@@ -25,7 +25,8 @@ check before relying on it.**
 | 3 | Property management (CRUD, org isolation, list/detail/create/edit UI) | ✅ Done, tested end-to-end |
 | 4 | Photo upload (local/S3 storage, validation, cover/reorder/delete UI) | ✅ Done, tested end-to-end |
 | 5 | AI content engine ("✨ Market This Property" generates description, SEO copy, social captions, carousel copy, reel script, 30-day calendar — English/Gujarati/Hindi) | ✅ Done, tested end-to-end |
-| 6+ | Rendered posters/carousel images, brochure PDF, reel video, background job queue + real-time progress, credits, billing, admin, analytics | 🚧 Not started |
+| 6 | Language engine (canonical `ILanguageService`, global UI language selector + persisted localization, centralized enum display-names, culture-aware date formatting) | ✅ Done, tested end-to-end |
+| 7+ | Rendered posters/carousel images, brochure PDF, reel video, background job queue + real-time progress, credits, billing, admin, analytics | 🚧 Not started |
 
 Everything marked ✅ has been built for real, compiled, and verified against
 a live Postgres database (not mocked out) — see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)

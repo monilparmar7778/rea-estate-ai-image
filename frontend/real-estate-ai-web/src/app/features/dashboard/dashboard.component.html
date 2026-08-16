@@ -1,28 +1,13 @@
 <div class="min-h-screen bg-slate-50">
-  <header class="bg-white border-b border-slate-200">
-    <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
-      <h1 class="text-xl font-bold text-slate-900">RealEstateAI</h1>
-      <div class="flex items-center gap-4">
-        @if (auth.currentUser(); as user) {
-          <span class="text-sm text-slate-600">
-            {{ user.firstName }} {{ user.lastName }}
-            @if (user.organizations[0]; as org) {
-              &middot; {{ org.organizationName }}
-            }
-          </span>
-        }
-        <button (click)="logout()" class="text-sm font-medium text-slate-500 hover:text-slate-800">Sign out</button>
-      </div>
-    </div>
-  </header>
+  <app-header />
 
   <main class="max-w-6xl mx-auto px-4 py-10">
     <a routerLink="/properties" class="block bg-white border border-slate-200 rounded-xl p-10 text-center hover:shadow-md transition">
-      <h2 class="text-2xl font-semibold text-slate-900">Manage Properties</h2>
+      <h2 class="text-2xl font-semibold text-slate-900">{{ lang.t('dashboard.manageProperties') }}</h2>
       <p class="mt-2 text-slate-500">
-        Add a property, upload photos, and click "✨ Market This Property" to generate its marketing kit.
+        {{ lang.t('dashboard.manageSubtitle') }}
       </p>
-      <span class="inline-block mt-4 text-brand-600 font-medium">Go to Properties &rarr;</span>
+      <span class="inline-block mt-4 text-brand-600 font-medium">{{ lang.t('dashboard.goToProperties') }}</span>
     </a>
   </main>
 </div>

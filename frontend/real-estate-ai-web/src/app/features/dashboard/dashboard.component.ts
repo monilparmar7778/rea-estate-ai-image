@@ -1,17 +1,14 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AuthService } from '../../core/services/auth.service';
+import { LanguageService } from '../../core/services/language.service';
+import { AppHeaderComponent } from '../../shared/app-header/app-header.component';
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, AppHeaderComponent],
   templateUrl: './dashboard.component.html',
 })
 export class DashboardComponent {
-  protected readonly auth = inject(AuthService);
-
-  logout() {
-    this.auth.logout();
-  }
+  protected readonly lang = inject(LanguageService);
 }

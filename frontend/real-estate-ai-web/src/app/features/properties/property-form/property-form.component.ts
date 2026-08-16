@@ -4,6 +4,9 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PropertyService } from '../../../core/services/property.service';
 import { AreaUnit, Furnishing, PropertyStatus, PropertyType, TransactionType } from '../../../core/models/property.models';
+import { formatPropertyStatus, formatPropertyType, formatTransactionType } from '../../../core/utils/property-labels';
+import { LanguageService } from '../../../core/services/language.service';
+import { AppHeaderComponent } from '../../../shared/app-header/app-header.component';
 
 const PROPERTY_TYPES: PropertyType[] = [
   'Apartment', 'Villa', 'Plot', 'Commercial', 'Office', 'Shop', 'Warehouse', 'Land', 'IndependentHouse', 'Other',
@@ -16,7 +19,7 @@ const STATUS_OPTIONS: PropertyStatus[] = ['Draft', 'Active', 'UnderOffer', 'Sold
 @Component({
   selector: 'app-property-form',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, AppHeaderComponent],
   templateUrl: './property-form.component.html',
 })
 export class PropertyFormComponent {
@@ -24,10 +27,14 @@ export class PropertyFormComponent {
   private readonly propertyService = inject(PropertyService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  protected readonly lang = inject(LanguageService);
 
   protected readonly propertyTypes = PROPERTY_TYPES;
   protected readonly transactionTypes = TRANSACTION_TYPES;
   protected readonly areaUnits = AREA_UNITS;
+  protected readonly formatPropertyType = formatPropertyType;
+  protected readonly formatTransactionType = formatTransactionType;
+  protected readonly formatPropertyStatus = formatPropertyStatus;
   protected readonly furnishingOptions = FURNISHING_OPTIONS;
   protected readonly statusOptions = STATUS_OPTIONS;
 

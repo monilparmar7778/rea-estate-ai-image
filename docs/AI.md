@@ -101,16 +101,116 @@ Sq.Ft./Sq.Yd., RERA, Semi/Fully Furnished. Target geography defaults to
 Ahmedabad/Gujarat per the product spec, driven by whatever the agent enters
 per-property — nothing is hardcoded to a specific city beyond example data.
 
-## Languages
+## Languages (Phase 6 — Language Engine)
 
-`ContentLanguage`: `English | Gujarati | Hindi`. Every per-property, per-type
-asset (`Description`, `ShortDescription`, `SeoDescription`, `InstagramCaption`,
-`FacebookPost`, `WhatsAppMessage`, `Carousel`, `ReelScript`) is generated
+**Status: implemented, tested end-to-end.**
+
+`ContentLanguage` (`backend/RealEstateAI.Domain/Enums/ContentLanguage.cs`) —
+`English | Gujarati | Hindi` — is the **single canonical representation**
+of a language everywhere in the system: the database column, the API
+contract, and every internal method signature. Nothing else in the
+codebase represents a language as `"en"`, `"EN"`, `"english"`, or any other
+ad-hoc string; anywhere a language arrives as free text (config, a future
+raw-string API input), it goes through `ILanguageService.NormalizeLanguage`
+to become one of these three values before anything else touches it.
+
+### ILanguageService
+
+`ILanguageService` / `LanguageService`
+(`backend/RealEstateAI.Application/Common/Interfaces/ILanguageService.cs`,
+`Infrastructure/Services/LanguageService.cs`) is the reusable lookup layer
+other code goes through instead of hand-rolling its own language-name/
+culture-code switch statement:
+
+| Method | Purpose |
+|---|---|
+| `GetSupportedLanguages()` | The 3 languages with English name, native name, culture code — also what `GET /api/languages` returns. |
+| `IsSupportedLanguage(string?)` | True if the string normalizes to a known language. |
+| `GetLanguageName(ContentLanguage)` | English display name, e.g. `"Gujarati"`. |
+| `GetNativeLanguageName(ContentLanguage)` | Native-script name, e.g. `"ગુજરાતી"`. |
+| `NormalizeLanguage(string?)` | Parses enum names, ISO codes (`gu`), culture codes (`gu-IN`), or native names (`ગુજરાતી`), case-insensitively, into `ContentLanguage?` — `null` if unrecognized. |
+| `GetCultureCode(ContentLanguage)` | `.NET`/BCP-47 culture code: `en-IN` / `gu-IN` / `hi-IN`. |
+
+Registered as a singleton (stateless lookup table) and injected into
+`MockAiContentService`, `GeminiAiContentService`, and `ContentController`.
+Consumed for real, not just as an unused parameter: both AI providers use
+`GetCultureCode` so a possession date renders as **"જૂન 2027"** / **"जून
+2027"** in Gujarati/Hindi output instead of always "June 2027" — verified
+this actually works (.NET's ICU globalization on Linux supports `gu-IN`/
+`hi-IN` natively) before wiring it in, and it was a real bug in the Phase 5
+implementation until this phase. `GeminiAiContentService`'s language-name
+prompt text and `PropertiesController`'s validation (see [API.md](API.md))
+both source names from here instead of duplicating the list.
+
+### Every per-property asset generates natively per language
+
+`Description`, `ShortDescription`, `SeoDescription`, `InstagramCaption`,
+`FacebookPost`, `WhatsAppMessage`, `Carousel`, `ReelScript` are generated
 **natively** in each language directly from the property facts — not
 machine-translated from an English "source of truth" — so each language's
 phrasing is authored on its own terms rather than risking translation
 artifacts. `ContentCalendar` is the one exception: generated once in
 English only (see "Content generation orchestration" below).
+
+### Frontend language architecture
+
+The frontend has **two separate, intentionally-independent** language
+concerns — conflating them was a real risk this phase had to design around
+explicitly:
+
+1. **UI chrome language** (`frontend/.../core/services/language.service.ts`)
+   — which language navigation, buttons, and labels render in. A signal-based
+   `LanguageService`, persisted to `localStorage` (`rea_ui_language`),
+   exposing `t(key)` for lookups against a flat, typed dictionary
+   (`core/i18n/translations.ts`) — `Record<ContentLanguage, Record<TranslationKey, string>>`,
+   where `TranslationKey = keyof typeof EN`. That typing means **the
+   TypeScript compiler itself rejects a build if the Gujarati or Hindi
+   dictionary is missing a key the English one has** — translation
+   completeness is enforced at compile time, not by convention. Switching
+   this language **never** makes an API call or touches generated content
+   — pure client-side state, applied instantly.
+2. **Marketing content language** (already existed from Phase 5 —
+   `MarketingContentComponent`'s language tabs) — which language of
+   *AI-generated* copy is displayed for a property. This is `ContentLanguage`
+   data that came from the backend, not UI chrome.
+
+A deliberately lightweight approach (flat key→string maps, no ngx-translate
+or Angular's built-in `$localize` compile-time i18n) — justified for a
+fixed 3-language V1; see "Adding a future language" below for the cost of
+outgrowing it.
+
+`app-header` (`shared/app-header/`) carries the global `app-language-selector`
+(`shared/language-selector/`) — native-script buttons (`English` / `ગુજરાતી`
+/ `हिन्दी`, never the English words "Gujarati"/"Hindi" as the only label) —
+on every authenticated page (Dashboard, Properties list/detail/form).
+Login/Register show the bare selector (no session to render a full header
+around) so an agent can view the auth pages in their language too.
+
+`core/utils/property-labels.ts` is the parallel fix for a bug this phase's
+inspection step found: property enum values (`SemiFurnished`,
+`IndependentHouse`, `UnderOffer`) were being interpolated directly into
+`property-detail`/`property-list`/`property-form` templates, showing raw
+internal casing to users. `formatPropertyType`/`formatTransactionType`/
+`formatFurnishing`/`formatPropertyStatus` are the centralized display-name
+mappings every template now goes through instead.
+
+### Adding a future language
+
+1. Add the value to `ContentLanguage` (Domain) and `SupportedLanguage`
+   (frontend `content.models.ts`) — one canonical enum, both sides.
+2. Add its row to `LanguageService.Supported` and its aliases to `Aliases`
+   (backend), and a case to `LANGUAGE_LABELS` (frontend).
+3. Add the language's object to `TRANSLATIONS` in `translations.ts` — the
+   compiler will refuse to build until every `TranslationKey` has a value.
+4. Add phrase mappings to `PropertyPhrases.cs` (Mock provider) for the new
+   language's property-type/furnishing/etc. vocabulary.
+5. No `IAiContentService` interface changes needed — every method already
+   takes `ContentLanguage` generically; Gemini in particular needs no code
+   changes at all (`LanguageInstruction`/`LanguageName` already read from
+   `ILanguageService`).
+6. A new EF Core migration is **not** needed — `ContentLanguage` is stored
+   as its string name (`HasConversion<string>()`), so a new enum member is
+   just a new possible value in an existing column.
 
 ## Content generation orchestration
 

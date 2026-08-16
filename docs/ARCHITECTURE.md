@@ -58,6 +58,11 @@ the in-memory provider doesn't reproduce.
 - `authGuard` (functional `CanActivateFn`) protects authenticated routes.
 - Tailwind CSS 3 (not v4) — chosen for stability with the current Angular
   PostCSS build pipeline.
+- `shared/app-header/` is the persistent header (brand, nav, language
+  selector, user/sign-out) on every authenticated page; `shared/language-selector/`
+  is reused bare (no session chrome) on Login/Register. See [AI.md](AI.md)'s
+  "Frontend language architecture" for the UI-language vs. content-language
+  distinction and `LanguageService`.
 
 ## API JSON conventions
 

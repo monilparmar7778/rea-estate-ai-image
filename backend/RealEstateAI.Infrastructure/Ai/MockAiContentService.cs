@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Features.Content;
 using RealEstateAI.Domain.Common;
 using RealEstateAI.Domain.Enums;
@@ -21,6 +22,13 @@ namespace RealEstateAI.Infrastructure.Ai;
 /// </summary>
 public class MockAiContentService : IAiContentService
 {
+    private readonly ILanguageService _languageService;
+
+    public MockAiContentService(ILanguageService languageService)
+    {
+        _languageService = languageService;
+    }
+
     public string ProviderName => "Mock";
     public string ModelName => "mock-template-v1";
 
@@ -67,7 +75,8 @@ public class MockAiContentService : IAiContentService
 
             if (context.PossessionDate is { } possession)
             {
-                sb.Append($"{PropertyPhrases.PossessionLabel(language)}: {possession:MMMM yyyy}.").Append(' ');
+                var possessionText = possession.ToString("MMMM yyyy", CultureInfoFor(language));
+                sb.Append($"{PropertyPhrases.PossessionLabel(language)}: {possessionText}.").Append(' ');
             }
 
             sb.Append(PropertyPhrases.SiteVisitCta(language));
@@ -322,6 +331,13 @@ public class MockAiContentService : IAiContentService
 
     /// <summary>Appends "." unless the text already ends in one (e.g. "Sq.Ft.") to avoid "Sq.Ft..".</summary>
     private static string EndSentence(string text) => text.EndsWith('.') ? text : text + ".";
+
+    /// <summary>
+    /// Resolves the .NET culture for date/number formatting via the shared
+    /// ILanguageService (e.g. Gujarati -> "gu-IN"), so a possession date
+    /// renders as "જૂન 2027" / "जून 2027" rather than always "June 2027".
+    /// </summary>
+    private CultureInfo CultureInfoFor(ContentLanguage language) => CultureInfo.GetCultureInfo(_languageService.GetCultureCode(language));
 
     private static string Truncate(string value, int maxLength)
     {

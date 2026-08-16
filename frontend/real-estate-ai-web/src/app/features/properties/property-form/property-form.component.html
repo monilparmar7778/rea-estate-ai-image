@@ -1,19 +1,21 @@
+<app-header />
+
 <div class="max-w-3xl mx-auto px-4 py-8">
   <div class="mb-6">
-    <a routerLink="/properties" class="text-sm text-slate-500 hover:text-slate-800">&larr; Back to properties</a>
+    <a routerLink="/properties" class="text-sm text-slate-500 hover:text-slate-800">{{ lang.t('detail.back') }}</a>
     <h1 class="text-2xl font-bold text-slate-900 mt-2">
-      {{ editingId() ? 'Edit Property' : 'Add Property' }}
+      {{ editingId() ? lang.t('form.editTitle') : lang.t('form.addTitle') }}
     </h1>
   </div>
 
   @if (loading()) {
-    <div class="bg-white border border-slate-200 rounded-xl p-10 text-center text-slate-500">Loading...</div>
+    <div class="bg-white border border-slate-200 rounded-xl p-10 text-center text-slate-500">{{ lang.t('form.loading') }}</div>
   } @else {
     <form [formGroup]="form" (ngSubmit)="submit()" class="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-8">
 
       <!-- Basic info -->
       <section class="space-y-4">
-        <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wide">Basic Information</h2>
+        <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wide">{{ lang.t('form.basicInfo') }}</h2>
 
         <div>
           <label class="block text-sm font-medium text-slate-700 mb-1">Title</label>
@@ -26,14 +28,14 @@
             <label class="block text-sm font-medium text-slate-700 mb-1">Property Type</label>
             <select formControlName="propertyType"
               class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500">
-              @for (t of propertyTypes; track t) { <option [value]="t">{{ t }}</option> }
+              @for (t of propertyTypes; track t) { <option [value]="t">{{ formatPropertyType(t) }}</option> }
             </select>
           </div>
           <div>
             <label class="block text-sm font-medium text-slate-700 mb-1">Transaction Type</label>
             <select formControlName="transactionType"
               class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500">
-              @for (t of transactionTypes; track t) { <option [value]="t">{{ t }}</option> }
+              @for (t of transactionTypes; track t) { <option [value]="t">{{ formatTransactionType(t) }}</option> }
             </select>
           </div>
         </div>
@@ -53,7 +55,7 @@
             <label class="block text-sm font-medium text-slate-700 mb-1">Status</label>
             <select formControlName="status"
               class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500">
-              @for (s of statusOptions; track s) { <option [value]="s">{{ s }}</option> }
+              @for (s of statusOptions; track s) { <option [value]="s">{{ formatPropertyStatus(s) }}</option> }
             </select>
           </div>
         </div>
@@ -77,7 +79,7 @@
 
       <!-- Location -->
       <section class="space-y-4">
-        <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wide">Location</h2>
+        <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wide">{{ lang.t('form.location') }}</h2>
         <div class="grid grid-cols-2 gap-4">
           <div>
             <label class="block text-sm font-medium text-slate-700 mb-1">City</label>
@@ -99,7 +101,7 @@
 
       <!-- Specifications -->
       <section class="space-y-4">
-        <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wide">Specifications</h2>
+        <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wide">{{ lang.t('form.specifications') }}</h2>
         <div class="grid grid-cols-2 gap-4">
           <div>
             <label class="block text-sm font-medium text-slate-700 mb-1">Furnishing</label>
@@ -152,7 +154,7 @@
 
       <!-- Builder / legal -->
       <section class="space-y-4">
-        <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wide">Builder &amp; Legal (optional)</h2>
+        <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wide">{{ lang.t('form.builderLegal') }}</h2>
         <div class="grid grid-cols-2 gap-4">
           <div>
             <label class="block text-sm font-medium text-slate-700 mb-1">RERA Number</label>
@@ -177,10 +179,10 @@
       }
 
       <div class="flex justify-end gap-3">
-        <a routerLink="/properties" class="px-5 py-2.5 rounded-lg text-slate-600 hover:bg-slate-100 transition">Cancel</a>
+        <a routerLink="/properties" class="px-5 py-2.5 rounded-lg text-slate-600 hover:bg-slate-100 transition">{{ lang.t('form.cancel') }}</a>
         <button type="submit" [disabled]="saving()"
           class="bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white font-semibold px-6 py-2.5 rounded-lg transition">
-          {{ saving() ? 'Saving...' : editingId() ? 'Save Changes' : 'Add Property' }}
+          {{ saving() ? lang.t('form.saving') : editingId() ? lang.t('form.save') : lang.t('form.add') }}
         </button>
       </div>
     </form>

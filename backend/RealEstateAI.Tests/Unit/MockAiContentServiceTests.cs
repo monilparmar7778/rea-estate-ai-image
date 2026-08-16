@@ -2,6 +2,7 @@ using FluentAssertions;
 using RealEstateAI.Application.Features.Content;
 using RealEstateAI.Domain.Enums;
 using RealEstateAI.Infrastructure.Ai;
+using RealEstateAI.Infrastructure.Services;
 using Xunit;
 
 namespace RealEstateAI.Tests.Unit;
@@ -13,7 +14,7 @@ namespace RealEstateAI.Tests.Unit;
 /// </summary>
 public class MockAiContentServiceTests
 {
-    private readonly MockAiContentService _sut = new();
+    private readonly MockAiContentService _sut = new(new LanguageService());
 
     private static PropertyContentContext FullContext() => new(
         Title: "3 BHK Premium Apartment",

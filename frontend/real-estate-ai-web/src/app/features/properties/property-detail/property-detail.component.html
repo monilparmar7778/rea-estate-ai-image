@@ -1,8 +1,10 @@
+<app-header />
+
 <div class="max-w-4xl mx-auto px-4 py-8">
-  <a routerLink="/properties" class="text-sm text-slate-500 hover:text-slate-800">&larr; Back to properties</a>
+  <a routerLink="/properties" class="text-sm text-slate-500 hover:text-slate-800">{{ lang.t('detail.back') }}</a>
 
   @if (loading()) {
-    <div class="mt-6 bg-white border border-slate-200 rounded-xl p-10 text-center text-slate-500">Loading...</div>
+    <div class="mt-6 bg-white border border-slate-200 rounded-xl p-10 text-center text-slate-500">{{ lang.t('detail.loading') }}</div>
   } @else if (error()) {
     <div class="mt-6 bg-red-50 border border-red-200 text-red-700 rounded-xl p-6 text-center">{{ error() }}</div>
   } @else {
@@ -15,11 +17,11 @@
         <div class="flex gap-2 shrink-0">
           <a [routerLink]="['/properties', p.id, 'edit']"
             class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 transition">
-            Edit
+            {{ lang.t('detail.edit') }}
           </a>
           <button (click)="deleteProperty()" [disabled]="deleting()"
             class="px-4 py-2 rounded-lg border border-red-200 text-red-600 text-sm font-medium hover:bg-red-50 transition disabled:opacity-60">
-            Delete
+            {{ lang.t('detail.delete') }}
           </button>
         </div>
       </div>
@@ -37,7 +39,7 @@
         </div>
         <div class="bg-white border border-slate-200 rounded-xl p-5">
           <p class="text-xs text-slate-400 uppercase tracking-wide">Configuration</p>
-          <p class="text-xl font-bold text-slate-900 mt-1">{{ p.bhk ? p.bhk + ' BHK' : p.propertyType }}</p>
+          <p class="text-xl font-bold text-slate-900 mt-1">{{ p.bhk ? p.bhk + ' BHK' : formatPropertyType(p.propertyType) }}</p>
         </div>
       </div>
 
@@ -45,7 +47,7 @@
       <div class="mt-6 bg-white border border-slate-200 rounded-xl p-6">
         <div class="flex items-center justify-between mb-4">
           <h3 class="text-sm font-semibold text-slate-500 uppercase tracking-wide">
-            Photos ({{ p.images.length }} / {{ maxPhotos }})
+            {{ lang.t('detail.photos') }} ({{ p.images.length }} / {{ maxPhotos }})
           </h3>
         </div>
 
@@ -60,9 +62,9 @@
           <input type="file" accept="image/jpeg,image/png,image/webp" multiple class="hidden" (change)="onFileInputChange($event)" />
           <p class="text-slate-500 text-sm">
             @if (uploading()) {
-              Uploading...
+              {{ lang.t('detail.uploading') }}
             } @else {
-              Drag &amp; drop photos here, or tap to choose (JPG, PNG, WEBP)
+              {{ lang.t('detail.dragDrop') }}
             }
           </p>
         </label>
@@ -100,13 +102,13 @@
       </div>
 
       <div class="mt-6 bg-white border border-slate-200 rounded-xl p-6">
-        <h3 class="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-4">Details</h3>
+        <h3 class="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-4">{{ lang.t('detail.details') }}</h3>
         <dl class="grid grid-cols-2 sm:grid-cols-3 gap-y-4 text-sm">
-          <div><dt class="text-slate-400">Type</dt><dd class="text-slate-900">{{ p.propertyType }}</dd></div>
-          <div><dt class="text-slate-400">Transaction</dt><dd class="text-slate-900">{{ p.transactionType }}</dd></div>
-          <div><dt class="text-slate-400">Status</dt><dd class="text-slate-900">{{ p.status }}</dd></div>
+          <div><dt class="text-slate-400">Type</dt><dd class="text-slate-900">{{ formatPropertyType(p.propertyType) }}</dd></div>
+          <div><dt class="text-slate-400">Transaction</dt><dd class="text-slate-900">{{ formatTransactionType(p.transactionType) }}</dd></div>
+          <div><dt class="text-slate-400">Status</dt><dd class="text-slate-900">{{ formatPropertyStatus(p.status) }}</dd></div>
           @if (p.furnishing) {
-            <div><dt class="text-slate-400">Furnishing</dt><dd class="text-slate-900">{{ p.furnishing }}</dd></div>
+            <div><dt class="text-slate-400">Furnishing</dt><dd class="text-slate-900">{{ formatFurnishing(p.furnishing) }}</dd></div>
           }
           @if (p.floor !== null) {
             <div>
@@ -141,14 +143,14 @@
 
         @if (p.description) {
           <div class="mt-6">
-            <h4 class="text-slate-400 text-sm mb-1">Description</h4>
+            <h4 class="text-slate-400 text-sm mb-1">{{ lang.t('detail.description') }}</h4>
             <p class="text-slate-700">{{ p.description }}</p>
           </div>
         }
 
         @if (p.amenities.length > 0) {
           <div class="mt-6">
-            <h4 class="text-slate-400 text-sm mb-2">Amenities</h4>
+            <h4 class="text-slate-400 text-sm mb-2">{{ lang.t('detail.amenities') }}</h4>
             <div class="flex flex-wrap gap-2">
               @for (a of p.amenities; track a) {
                 <span class="text-xs bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full">{{ a }}</span>

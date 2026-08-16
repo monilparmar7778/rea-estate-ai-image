@@ -1,0 +1,15 @@
+<div class="inline-flex items-center gap-1 bg-slate-100 rounded-full p-1" role="group" [attr.aria-label]="languageService.t('language.select')">
+  @for (lang of languageService.supportedLanguages; track lang) {
+    <button
+      type="button"
+      (click)="languageService.setLanguage(lang)"
+      [attr.aria-pressed]="languageService.currentLanguage() === lang"
+      [class]="languageService.currentLanguage() === lang
+        ? 'bg-white text-brand-700 shadow-sm'
+        : 'text-slate-500 hover:text-slate-800'"
+      class="text-xs font-medium px-2.5 py-1 rounded-full transition whitespace-nowrap"
+    >
+      {{ languageService.nativeName(lang) }}
+    </button>
+  }
+</div>

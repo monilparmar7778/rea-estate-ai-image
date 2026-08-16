@@ -3,15 +3,19 @@ import { RouterLink } from '@angular/router';
 import { PropertyService } from '../../../core/services/property.service';
 import { PropertySummary } from '../../../core/models/property.models';
 import { formatIndianCurrency } from '../../../core/utils/indian-currency';
+import { formatPropertyStatus, formatTransactionType } from '../../../core/utils/property-labels';
+import { LanguageService } from '../../../core/services/language.service';
+import { AppHeaderComponent } from '../../../shared/app-header/app-header.component';
 
 @Component({
   selector: 'app-property-list',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, AppHeaderComponent],
   templateUrl: './property-list.component.html',
 })
 export class PropertyListComponent {
   private readonly propertyService = inject(PropertyService);
+  protected readonly lang = inject(LanguageService);
 
   readonly properties = signal<PropertySummary[]>([]);
   readonly totalCount = signal(0);
@@ -19,6 +23,8 @@ export class PropertyListComponent {
   readonly error = signal<string | null>(null);
 
   protected readonly formatIndianCurrency = formatIndianCurrency;
+  protected readonly formatPropertyStatus = formatPropertyStatus;
+  protected readonly formatTransactionType = formatTransactionType;
 
   constructor() {
     this.load();

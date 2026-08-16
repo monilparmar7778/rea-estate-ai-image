@@ -46,6 +46,12 @@ validation rules (file type, size, count limits).
 | PUT | `/properties/{propertyId}/images/{imageId}/cover` | Set this photo as the cover (unsets any other). |
 | PUT | `/properties/{propertyId}/images/reorder` | Body: JSON array of every image ID for the property, in the desired order. |
 
+### Languages (`/api/languages`)
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/languages` | none (static reference data) | The 3 supported languages: `{ language, englishName, nativeName, cultureCode }[]`, sourced from `ILanguageService` — see [AI.md](AI.md). |
+
 ### Marketing Content (`/api/properties/{propertyId}/content`, `/api/content/{id}`)
 
 Same org-scoping rules as Properties. Generation runs synchronously (no
@@ -56,11 +62,22 @@ English-only.
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/properties/{propertyId}/content/generate` | Generates (or regenerates, upserting existing rows) the marketing kit. Body: `{ "languages": ["English", "Gujarati", "Hindi"] }` — omit/`null` for all three. Returns the full list of `MarketingAsset`s touched by this call. |
+| POST | `/properties/{propertyId}/content/generate` | Generates (or regenerates, upserting existing rows) the marketing kit. Body: `{ "languages": ["English", "Gujarati", "Hindi"] }` — omit/`null` defaults to all three (documented default, not a silent fallback — see below). Returns the full list of `MarketingAsset`s touched by this call. |
 | GET | `/properties/{propertyId}/content` | Lists every generated asset for the property. |
 | GET | `/content/{id}` | A single asset by ID. |
 | POST | `/content/{id}/regenerate` | Re-runs generation for just this one asset, in place (same ID). |
 | DELETE | `/content/{id}` | Deletes a single asset. |
+
+**Language validation:** `languages` is typed as `ContentLanguage[]`, so an
+unrecognized *string* (e.g. `"French"`) is already rejected by ASP.NET
+Core's model binding with a `400` before the action runs. A raw
+out-of-range *integer* (e.g. `99`) is **not** caught by model binding —
+System.Text.Json's enum converter accepts any integer without checking
+it's a defined member — so `ContentController.Generate` explicitly checks
+`Enum.IsDefined` and returns a clean `400` (`"Unsupported language
+value(s): 99. Supported languages: English, Gujarati, Hindi."`) rather
+than silently generating with an undefined language value. Covered by
+`LanguageApiTests`.
 
 Each `MarketingAsset` has an `assetType` (`Description` \|
 `ShortDescription` \| `SeoDescription` \| `InstagramCaption` \|

@@ -1,5 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { ContentService } from '../../../core/services/content.service';
+import { LanguageService } from '../../../core/services/language.service';
+import { TranslationKey } from '../../../core/i18n/translations';
 import {
   ASSET_TYPE_LABELS,
   ContentLanguage,
@@ -10,16 +12,19 @@ import {
 
 interface GenerationStage {
   language: ContentLanguage;
-  label: string;
+  labelKey: TranslationKey;
 }
 
 // Each stage below triggers one real backend call for that language - the
 // displayed message always corresponds to an in-flight request, never a
 // simulated/fake timer, so "Generating Gujarati content..." is true when shown.
+// (Injected as `uiLang` in the component, not `lang`, to avoid shadowing the
+// `lang` loop variable used for the per-content-asset language tabs below -
+// two different "language" concepts, see LanguageService's doc comment.)
 const GENERATION_STAGES: GenerationStage[] = [
-  { language: 'English', label: 'Generating property description, captions & WhatsApp message...' },
-  { language: 'Gujarati', label: 'Generating Gujarati content...' },
-  { language: 'Hindi', label: 'Generating Hindi content...' },
+  { language: 'English', labelKey: 'marketing.stageEnglish' },
+  { language: 'Gujarati', labelKey: 'marketing.stageGujarati' },
+  { language: 'Hindi', labelKey: 'marketing.stageHindi' },
 ];
 
 const LANGUAGES: ContentLanguage[] = ['English', 'Gujarati', 'Hindi'];
@@ -31,6 +36,7 @@ const LANGUAGES: ContentLanguage[] = ['English', 'Gujarati', 'Hindi'];
 })
 export class MarketingContentComponent {
   private readonly contentService = inject(ContentService);
+  protected readonly uiLang = inject(LanguageService);
 
   readonly propertyId = input.required<string>();
 
@@ -85,7 +91,7 @@ export class MarketingContentComponent {
     }
 
     const stage = GENERATION_STAGES[index];
-    this.generationStageLabel.set(stage.label);
+    this.generationStageLabel.set(this.uiLang.t(stage.labelKey));
 
     this.contentService.generate(this.propertyId(), [stage.language]).subscribe({
       next: (generated) => {

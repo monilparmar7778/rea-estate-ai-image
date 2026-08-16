@@ -5,6 +5,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { PropertyService } from '../../../core/services/property.service';
 import { Property } from '../../../core/models/property.models';
 import { formatIndianCurrency } from '../../../core/utils/indian-currency';
+import { formatFurnishing, formatPropertyStatus, formatPropertyType, formatTransactionType } from '../../../core/utils/property-labels';
+import { LanguageService } from '../../../core/services/language.service';
+import { AppHeaderComponent } from '../../../shared/app-header/app-header.component';
 import { MarketingContentComponent } from '../marketing-content/marketing-content.component';
 
 const MAX_PHOTOS = 30;
@@ -13,13 +16,14 @@ const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 @Component({
   selector: 'app-property-detail',
   standalone: true,
-  imports: [RouterLink, DatePipe, MarketingContentComponent],
+  imports: [RouterLink, DatePipe, MarketingContentComponent, AppHeaderComponent],
   templateUrl: './property-detail.component.html',
 })
 export class PropertyDetailComponent {
   private readonly propertyService = inject(PropertyService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  protected readonly lang = inject(LanguageService);
 
   readonly property = signal<Property | null>(null);
   readonly loading = signal(true);
@@ -30,6 +34,10 @@ export class PropertyDetailComponent {
   readonly dragOver = signal(false);
 
   protected readonly formatIndianCurrency = formatIndianCurrency;
+  protected readonly formatPropertyType = formatPropertyType;
+  protected readonly formatTransactionType = formatTransactionType;
+  protected readonly formatFurnishing = formatFurnishing;
+  protected readonly formatPropertyStatus = formatPropertyStatus;
   protected readonly maxPhotos = MAX_PHOTOS;
 
   private propertyId!: string;
@@ -46,7 +54,7 @@ export class PropertyDetailComponent {
         this.loading.set(false);
       },
       error: () => {
-        this.error.set('Property not found.');
+        this.error.set(this.lang.t('detail.notFound'));
         this.loading.set(false);
       },
     });

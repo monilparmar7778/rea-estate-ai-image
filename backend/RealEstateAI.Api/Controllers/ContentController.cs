@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Features.Content;
+using RealEstateAI.Domain.Enums;
 
 namespace RealEstateAI.Api.Controllers;
 
@@ -11,11 +12,13 @@ public class ContentController : ControllerBase
 {
     private readonly IPropertyMarketingContentService _contentService;
     private readonly ICurrentUserService _currentUser;
+    private readonly ILanguageService _languageService;
 
-    public ContentController(IPropertyMarketingContentService contentService, ICurrentUserService currentUser)
+    public ContentController(IPropertyMarketingContentService contentService, ICurrentUserService currentUser, ILanguageService languageService)
     {
         _contentService = contentService;
         _currentUser = currentUser;
+        _languageService = languageService;
     }
 
     [HttpPost("api/properties/{propertyId:guid}/content/generate")]
@@ -24,6 +27,28 @@ public class ContentController : ControllerBase
         if (!TryGetOrganizationId(out var organizationId, out var forbidden))
         {
             return forbidden;
+        }
+
+        // The request DTO types Languages as ContentLanguage, so a bad JSON
+        // *string* (e.g. "French") is already rejected by model binding
+        // before this action runs. What model binding does NOT catch is a
+        // raw out-of-range *integer* (e.g. 99) - System.Text.Json's enum
+        // converter accepts any int without validating it's a defined
+        // member. Enum.IsDefined closes that gap explicitly, so an
+        // unsupported language always gets a clean 400, never a silent
+        // fallback to whatever the default switch branch happens to do.
+        if (request?.Languages is { Count: > 0 } languages)
+        {
+            var unsupported = languages.Where(l => !Enum.IsDefined(l)).Distinct().ToList();
+            if (unsupported.Count > 0)
+            {
+                var supportedNames = _languageService.GetSupportedLanguages().Select(l => l.EnglishName);
+                return BadRequest(new
+                {
+                    error = $"Unsupported language value(s): {string.Join(", ", unsupported.Select(l => (int)l))}. " +
+                             $"Supported languages: {string.Join(", ", supportedNames)}.",
+                });
+            }
         }
 
         var result = await _contentService.GenerateAsync(organizationId, propertyId, request?.Languages, ct);
