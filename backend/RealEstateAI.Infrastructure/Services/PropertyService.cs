@@ -42,7 +42,7 @@ public class PropertyService : IPropertyService
                 p.City,
                 p.Locality,
                 p.Status,
-                p.Images.Where(i => i.IsCover).Select(i => i.ThumbnailUrl ?? i.OriginalUrl).FirstOrDefault()))
+                p.Images.Where(i => i.IsCover).Select(i => i.ThumbnailUrl ?? i.ProcessedUrl ?? i.OriginalUrl).FirstOrDefault()))
             .ToListAsync(ct);
 
         return new PagedResult<PropertySummaryDto>(items, page, pageSize, totalCount);
@@ -150,7 +150,8 @@ public class PropertyService : IPropertyService
         p.City, p.Locality, p.Address, p.Description, p.Furnishing, p.Floor, p.TotalFloors, p.Bedrooms,
         p.Bathrooms, p.Parking, p.ReraNumber, p.BuilderName, p.PossessionDate, p.Status,
         p.Amenities.Select(a => a.Name).ToList(),
-        p.Images.OrderBy(i => i.DisplayOrder).Select(i => new PropertyImageDto(i.Id, i.ProcessedUrl ?? i.OriginalUrl, i.ThumbnailUrl, i.DisplayOrder, i.IsCover)).ToList(),
+        p.Images.OrderBy(i => i.DisplayOrder).Select(i => new PropertyImageDto(
+            i.Id, i.ProcessedUrl ?? i.OriginalUrl, i.ThumbnailUrl, i.ProcessedUrl, i.EnhancementStatus, i.EnhancementError, i.DisplayOrder, i.IsCover)).ToList(),
         p.CreatedAt, p.UpdatedAt);
 
     private async Task<string> GenerateUniqueSlugAsync(string title, string city, CancellationToken ct)

@@ -9,6 +9,7 @@ using RealEstateAI.Application.Features.Content;
 using RealEstateAI.Application.Features.MarketingJobs;
 using RealEstateAI.Application.Features.Properties;
 using RealEstateAI.Infrastructure.Ai;
+using RealEstateAI.Infrastructure.Images;
 using RealEstateAI.Infrastructure.Jobs;
 using RealEstateAI.Infrastructure.Persistence;
 using RealEstateAI.Infrastructure.RealTime;
@@ -39,6 +40,11 @@ public static class DependencyInjection
         services.AddScoped<IPropertyService, PropertyService>();
         services.AddScoped<IPropertyImageService, PropertyImageService>();
         services.AddScoped<IPropertyMarketingContentService, PropertyMarketingContentService>();
+
+        // Image Enhancement (Phase 8) - stateless classic image processing,
+        // safe as a singleton (no shared mutable state, no external
+        // credentials to configure). See docs/AI.md's "Image Enhancement".
+        services.AddSingleton<IImageEnhancementService, AutoEnhanceImageEnhancementService>();
 
         // Marketing Job Engine (Phase 7) - in-process bounded queue +
         // background worker, no external broker. See docs/AI.md's

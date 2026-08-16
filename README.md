@@ -27,7 +27,8 @@ check before relying on it.**
 | 5 | AI content engine ("✨ Market This Property" generates description, SEO copy, social captions, carousel copy, reel script, 30-day calendar — English/Gujarati/Hindi) | ✅ Done, tested end-to-end |
 | 6 | Language engine (canonical `ILanguageService`, global UI language selector + persisted localization, centralized enum display-names, culture-aware date formatting) | ✅ Done, tested end-to-end |
 | 7 | Marketing Job Engine ("✨ Market This Property" now creates a background `MarketingJob` instead of blocking the request; in-process queue + worker, real progress, cancel/retry, SignalR contract) | ✅ Done, tested end-to-end |
-| 8+ | Rendered posters/carousel images, brochure PDF, reel video, credits, billing, admin, analytics | 🚧 Not started |
+| 8 | Image Enhancement (auto photo enhancement via classic image processing, wired into both the photo manager UI and the Marketing Job Engine's `PreparingImages` step) | ✅ Done, tested end-to-end |
+| 9+ | Rendered posters/carousel images, brochure PDF, reel video, credits, billing, admin, analytics | 🚧 Not started |
 
 Everything marked ✅ has been built for real, compiled, and verified against
 a live Postgres database (not mocked out) — see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)

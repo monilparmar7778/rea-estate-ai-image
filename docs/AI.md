@@ -354,19 +354,50 @@ Scaling to concurrent job execution later requires either multiple worker
 instances *with* real per-job locking added, or a durable queue with lease
 semantics; not attempted here.
 
-**A real concurrency bug found via testing, not hypothetical:** the
-worker holds one `DbContext` scope for a job's *entire* execution
-(`StartJobAsync` → `UpdateProgressAsync` × N → `CompleteJobAsync`). EF
-Core's identity map caches the tracked `MarketingJob` entity after the
-first read within that scope, so a concurrent `Cancel` request (a
-*different* request, with its *own* `DbContext`) writing `Status =
-Cancelled` to the database was invisible to the worker's stale in-memory
-copy - the worker's own final `CompleteJobAsync` write clobbered the
-cancellation back to `Completed`. `IApplicationDbContext.ClearTracking()`
-(wraps `ChangeTracker.Clear()`) is called at the start of every
-worker-facing method to force a fresh read every time. Caught by
-`Cancel_QueuedOrProcessingJob_SetsCancelledAndStopsProgressing` failing
-intermittently before the fix, passing consistently after.
+**A real concurrency bug found via testing, not hypothetical - and fixed
+twice, because the first fix wasn't actually sufficient.** The worker
+holds one `DbContext` scope for a job's *entire* execution (`StartJobAsync`
+→ `UpdateProgressAsync` × N → `CompleteJobAsync`).
+
+Phase 7's first diagnosis: EF Core's identity map caches the tracked
+`MarketingJob` entity after the first read within that scope, so a
+concurrent `Cancel` request (a *different* request, with its *own*
+`DbContext`) writing `Status = Cancelled` was invisible to the worker's
+stale in-memory copy - the worker's own final `CompleteJobAsync` write
+clobbered the cancellation back to `Completed`. The fix at the time was an
+`IApplicationDbContext.ClearTracking()` helper (`ChangeTracker.Clear()`)
+called at the start of every worker-facing method to force a fresh read.
+
+That fix reduced the failure rate but **did not eliminate it** - Phase 8
+surfaced it again as an intermittent full-suite flake
+(`Cancel_QueuedOrProcessingJob_SetsCancelledAndStopsProgressing`, roughly
+1 in 3 full-suite runs). Diagnosed properly this time with temporary
+high-resolution timestamped logging around every read/write rather than
+assumed fixed: `StartJobAsync`'s read and `CancelJobAsync`'s read landed
+**within 5 microseconds of each other**, both saw `Queued` (neither write
+had committed yet), and `StartJobAsync`'s subsequent `Processing` write
+landed *after* Cancel's `Cancelled` write had already committed - silently
+overwriting it. This is a classic read-then-write lost-update race, and
+`ClearTracking()` never actually addressed it: it only prevents a *stale
+cached* read within one long-lived `DbContext`; it does nothing when two
+*different* `DbContext`s both read the row's current value concurrently,
+before either has written.
+
+The real fix: every worker-facing status transition
+(`StartJobAsync`/`UpdateProgressAsync`/`CompleteJobAsync`/`FailJobAsync`)
+and `CancelJobAsync` now use EF Core's `ExecuteUpdateAsync` - a single
+`UPDATE ... WHERE Id = @id AND Status = @expectedStatus` statement Postgres
+evaluates against the row's actual current state at execution time, with
+no in-memory snapshot to go stale. `StartJobAsync` only transitions
+`Queued → Processing` if the row is *still* `Queued`, checking the
+affected-row count rather than a previously-read value;
+`UpdateProgressAsync`/`CompleteJobAsync`/`FailJobAsync` only write if the
+row is not `Cancelled`; `CancelJobAsync` only cancels a row that's still
+`Queued`/`Processing`. This is a proper compare-and-swap, not a narrower
+timing window - `ClearTracking()` was removed entirely (from both
+`MarketingJobService` and `IApplicationDbContext`) since nothing needs it
+anymore. Verified with 8 consecutive full-suite runs clean after the fix,
+against roughly a 40-50% failure rate on the same runs before it.
 
 ### Failure handling and retries
 
@@ -410,6 +441,116 @@ decision (a job typically finishes in well under a second with the Mock
 provider, so polling is simple and sufficient) rather than a limitation of
 the backend contract, which is complete and ready for a SignalR client to
 attach to whenever a later phase wires it up.
+
+## Image Enhancement (Phase 8)
+
+**Status: implemented, tested end-to-end.** Every uploaded property photo
+can be auto-enhanced; "Market This Property" now does this for all of a
+property's photos automatically as part of its `PreparingImages` step
+(previously a placeholder - see "Marketing Job Engine" above), and the
+photo manager UI also exposes a per-photo Enhance/Retry button for
+on-demand use outside a full job run.
+
+### What "enhanced" means here (and why it isn't generative AI)
+
+`IImageEnhancementService` / `AutoEnhanceImageEnhancementService`
+(`backend/RealEstateAI.Infrastructure/Images/`) applies classic,
+deterministic image-processing operators via SixLabors.ImageSharp -
+auto-orient (respects EXIF rotation), a mild contrast/brightness/saturation
+lift, and a light sharpen pass. Fixed constants, not learned/tuned per
+photo, deliberately conservative so an already well-lit photo doesn't get
+visibly over-processed.
+
+This is **not** a generative AI model, and that's a deliberate choice, not
+a missing feature: no image-generation AI credentials are available in this
+environment, and a generative "enhancement" that can alter what's actually
+in the photo would risk misrepresenting the property - the same factuality
+principle that governs text content (see "Factuality" above) extends here.
+An enhanced photo shows the same room, the same furniture, the same walls,
+only better-corrected exposure/contrast/color. A future phase could add a
+real generative provider behind the same `IImageEnhancementService`
+interface (mirroring `IAiContentService`'s Mock/Gemini provider-selection
+pattern) once that tradeoff is explicitly wanted and credentials exist; not
+attempted here.
+
+**Library licensing note:** pinned to SixLabors.ImageSharp **2.1.13**, the
+final release still under the Apache 2.0 license - 3.x+ moved to a split
+license requiring a paid commercial license above a revenue threshold,
+which is a real business-model risk for a commercial SaaS product like this
+one. 2.1.13 backports the fixes for the two CVEs present in the 2.1.9
+baseline (crafted-image DoS issues, relevant since this pipeline decodes
+untrusted uploads); `dotnet list package` reports it clean.
+
+### Domain model
+
+`PropertyImage` (extended in Phase 8): `ProcessedUrl` (already existed as a
+placeholder field since Phase 4, now actually populated),
+`ProcessedStorageKey` (the enhanced file's storage key, for deletion),
+`EnhancementStatus` (`Queued | Processing | Completed | Failed` -
+`ImageEnhancementStatus`, mirroring `MarketingAssetStatus`'s shape),
+`EnhancementError` (always a safe, generic, pre-sanitized string, never a
+raw exception/stack trace - same rule as `MarketingJob.ErrorMessage`), and
+`EnhancedAt`.
+
+Every `PropertyImageDto.Url` prefers the enhanced version once one exists
+(`ProcessedUrl ?? OriginalUrl`) - this was already wired into
+`PropertyService`'s DTO mapping back in Phase 4 as a forward-looking
+placeholder; Phase 8 is what actually populates it. The property list
+page's cover thumbnail selection (`ThumbnailUrl ?? ProcessedUrl ??
+OriginalUrl`) was fixed in this phase too - it previously skipped straight
+from the (always-null) thumbnail to the original, missing the
+now-available enhanced version.
+
+### How it runs
+
+Two entry points share one implementation
+(`PropertyImageService.EnhanceCoreAsync`):
+
+- **Per-photo, on-demand:** `POST /api/properties/{propertyId}/images/{imageId}/enhance`
+  - a real HTTP round trip a user can trigger directly from the photo
+  manager (e.g. to retry a `Failed` photo), synchronous since the work
+  itself is fast.
+- **Bulk, as part of a marketing job:** `MarketingJobWorker` calls
+  `IPropertyImageService.EnhancePropertyImagesAsync` for every photo not
+  already `Completed` before it starts generating text content
+  (`MarketingJobStep.PreparingImages`, now real - progress moves
+  `Preparing(5%) → PreparingImages(15%) → GeneratingContent(15-90%) →
+  Finalizing → Completed`, revised from Phase 7's `10% → 90%` range to make
+  room for this step). A property with zero photos is a no-op here, not a
+  failure - photos are optional, and many properties get marketed before
+  any photo upload.
+
+Both paths: open the original file via `IFileStorageService.OpenReadAsync`
+(new in Phase 8 - the storage abstraction previously only supported
+write/delete, not read-back), run it through `IImageEnhancementService`,
+save the result, update the row, then delete the *previous* enhanced file
+(if re-enhancing) only after the new one is safely persisted - never delete
+before the replacement is confirmed saved.
+
+**Re-enhancing is a fresh attempt, not a cached no-op** - matches
+`IPropertyMarketingContentService`'s "regenerate" semantics (always re-does
+the work) rather than `MarketingJob`'s "reuse the existing run" semantics,
+since this is fast enough that retrying on-demand is reasonable UX. A
+photo already `Completed` is skipped by the *bulk* worker path though (so
+repeated "Market This Property" clicks don't redundantly reprocess
+successfully-enhanced photos) - only the on-demand endpoint always re-runs.
+
+### Failure handling
+
+One photo failing decode/processing never aborts the batch - each photo's
+own `EnhancementStatus`/`EnhancementError` reflects its own outcome, same
+"a failure generating one asset never aborts the batch" rule as content
+generation. The real exception (ImageSharp decoder internals, file paths)
+never reaches the stored/returned error - always the fixed string "Image
+enhancement failed. Please try again." Verified by
+`Enhance_ForCorruptImageData_ReturnsFailedStatusWithSafeGenericMessage`,
+which uploads bytes with a real JPEG signature (passes upload's
+magic-byte check) but an undecodable body.
+
+WEBP uploads are re-encoded as PNG for their enhanced variant (2.1.x's
+Apache-licensed line has no WEBP encoder) - the caller always uses the
+`ContentType` `IImageEnhancementService.EnhanceAsync` actually returns, not
+an assumption that it matches the input.
 
 ## Cost tracking
 

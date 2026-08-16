@@ -23,4 +23,26 @@ public interface IPropertyImageService
     Task<Result<bool>> SetCoverAsync(Guid organizationId, Guid propertyId, Guid imageId, CancellationToken ct = default);
 
     Task<Result<bool>> ReorderAsync(Guid organizationId, Guid propertyId, IReadOnlyList<Guid> orderedImageIds, CancellationToken ct = default);
+
+    /// <summary>
+    /// Runs (or re-runs) enhancement for a single photo. Re-running is
+    /// idempotent in effect (overwrites the previous enhanced file) but not
+    /// a no-op - it always does the work again, matching
+    /// IPropertyMarketingContentService's "regenerate" semantics rather than
+    /// MarketingJob's "reuse the existing run" semantics, since this is a
+    /// fast synchronous operation a user might reasonably want to retry
+    /// on-demand (e.g. after a Failed result).
+    /// </summary>
+    Task<Result<PropertyImageDto>> EnhanceAsync(Guid organizationId, Guid propertyId, Guid imageId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Enhances every photo on the property that isn't already
+    /// EnhancementStatus.Completed (worker-facing bulk entry point - see
+    /// MarketingJobWorker). One photo failing never aborts the rest, same
+    /// "a failure generating one asset never aborts the batch" rule as
+    /// IPropertyMarketingContentService.GenerateAsync. Returns the count
+    /// successfully enhanced; a property with zero photos returns 0, not a
+    /// failure - photos are optional.
+    /// </summary>
+    Task<Result<int>> EnhancePropertyImagesAsync(Guid organizationId, Guid propertyId, CancellationToken ct = default);
 }

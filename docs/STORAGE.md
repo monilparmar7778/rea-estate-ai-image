@@ -46,9 +46,24 @@ talks to `IFileStorageService` directly.
   cover; deleting the cover photo promotes the next one by display order so
   a property with images never ends up without a cover.
 
+## Server-side image reading (Phase 8)
+
+`IFileStorageService` gained `OpenReadAsync` in Phase 8 (previously
+write/delete-only) so server-side processing - image enhancement - can
+operate on an already-uploaded original without the client re-uploading
+it. Both providers fully buffer the file into memory before returning it,
+so the caller never has to know which provider is in use or worry about a
+disposed HTTP/file handle outliving the read.
+
+## Image enhancement (Phase 8)
+
+`ProcessedUrl` is now populated - see [AI.md](AI.md)'s "Image Enhancement"
+section for the full design (what "enhanced" means, licensing note on the
+image-processing library, failure handling, and how it's wired into the
+Marketing Job Engine).
+
 ## Not yet implemented
 
-- Thumbnail generation (`PropertyImage.ThumbnailUrl` is always `null` today
-  — the field exists for when Phase 8's image processing lands).
-  `ProcessedUrl` similarly waits on the AI enhancement pipeline.
+- Thumbnail generation (`PropertyImage.ThumbnailUrl` is still always
+  `null` - out of scope for Phase 8, which focused on `ProcessedUrl`).
 - Image dimension validation (only MIME/signature/size are checked today).

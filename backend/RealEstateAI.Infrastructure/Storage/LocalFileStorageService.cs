@@ -54,6 +54,19 @@ public class LocalFileStorageService : IFileStorageService
         return Task.CompletedTask;
     }
 
+    public async Task<Stream> OpenReadAsync(string storageKey, CancellationToken ct = default)
+    {
+        var fullPath = Path.Combine(_settings.LocalBasePath, storageKey);
+        var buffer = new MemoryStream();
+        await using (var fileStream = File.OpenRead(fullPath))
+        {
+            await fileStream.CopyToAsync(buffer, ct);
+        }
+
+        buffer.Position = 0;
+        return buffer;
+    }
+
     private static string ExtensionFor(string contentType) => contentType switch
     {
         "image/jpeg" => ".jpg",

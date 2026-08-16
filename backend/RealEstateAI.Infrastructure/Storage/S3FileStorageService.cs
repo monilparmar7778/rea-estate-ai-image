@@ -56,6 +56,24 @@ public class S3FileStorageService : IFileStorageService
         }, ct);
     }
 
+    public async Task<Stream> OpenReadAsync(string storageKey, CancellationToken ct = default)
+    {
+        using var response = await _s3.GetObjectAsync(new GetObjectRequest
+        {
+            BucketName = _settings.S3Bucket,
+            Key = storageKey,
+        }, ct);
+
+        // Buffer to memory before the `using` disposes the S3 response (and
+        // its underlying HTTP connection) - same contract as
+        // LocalFileStorageService, so callers never have to know which
+        // provider they're talking to.
+        var buffer = new MemoryStream();
+        await response.ResponseStream.CopyToAsync(buffer, ct);
+        buffer.Position = 0;
+        return buffer;
+    }
+
     private static string ExtensionFor(string contentType) => contentType switch
     {
         "image/jpeg" => ".jpg",

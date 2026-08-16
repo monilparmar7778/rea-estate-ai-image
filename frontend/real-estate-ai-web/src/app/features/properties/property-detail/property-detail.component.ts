@@ -32,6 +32,8 @@ export class PropertyDetailComponent {
   readonly uploading = signal(false);
   readonly uploadError = signal<string | null>(null);
   readonly dragOver = signal(false);
+  /** Image IDs with an in-flight enhance request - per-image, not a single global flag, since photos enhance independently. */
+  readonly enhancingImageIds = signal<ReadonlySet<string>>(new Set());
 
   protected readonly formatIndianCurrency = formatIndianCurrency;
   protected readonly formatPropertyType = formatPropertyType;
@@ -149,6 +151,27 @@ export class PropertyDetailComponent {
   deleteImage(imageId: string) {
     this.propertyService.deleteImage(this.propertyId, imageId).subscribe({
       next: () => this.loadProperty(),
+    });
+  }
+
+  enhanceImage(imageId: string) {
+    this.enhancingImageIds.update((ids) => new Set(ids).add(imageId));
+    this.propertyService.enhanceImage(this.propertyId, imageId).subscribe({
+      next: () => {
+        this.enhancingImageIds.update((ids) => {
+          const next = new Set(ids);
+          next.delete(imageId);
+          return next;
+        });
+        this.loadProperty(); // real status/ProcessedUrl only after the actual attempt returns - no fake progress
+      },
+      error: () => {
+        this.enhancingImageIds.update((ids) => {
+          const next = new Set(ids);
+          next.delete(imageId);
+          return next;
+        });
+      },
     });
   }
 

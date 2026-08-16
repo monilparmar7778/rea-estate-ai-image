@@ -83,12 +83,32 @@
                     COVER
                   </span>
                 }
-                <div class="absolute inset-x-0 bottom-0 bg-black/60 opacity-0 group-hover:opacity-100 transition flex items-center justify-center gap-1 p-1">
+                @if (image.enhancementStatus === 'Completed') {
+                  <span class="absolute top-1.5 right-1.5 text-[10px] font-semibold bg-emerald-600 text-white px-1.5 py-0.5 rounded">
+                    {{ lang.t('detail.enhanced') }}
+                  </span>
+                } @else if (enhancingImageIds().has(image.id)) {
+                  <span class="absolute top-1.5 right-1.5 text-[10px] font-semibold bg-slate-700 text-white px-1.5 py-0.5 rounded">
+                    {{ lang.t('detail.enhancing') }}
+                  </span>
+                } @else if (image.enhancementStatus === 'Failed') {
+                  <span class="absolute top-1.5 right-1.5 text-[10px] font-semibold bg-red-600 text-white px-1.5 py-0.5 rounded"
+                    [title]="image.enhancementError ?? ''">
+                    {{ lang.t('detail.enhanceFailed') }}
+                  </span>
+                }
+                <div class="absolute inset-x-0 bottom-0 bg-black/60 opacity-0 group-hover:opacity-100 transition flex flex-wrap items-center justify-center gap-1 p-1">
                   <button type="button" (click)="moveImage(i, -1)" [disabled]="i === 0"
                     class="text-white text-xs px-1.5 py-0.5 rounded hover:bg-white/20 disabled:opacity-40" title="Move left">&larr;</button>
                   @if (!image.isCover) {
                     <button type="button" (click)="setCoverImage(image.id)"
                       class="text-white text-xs px-1.5 py-0.5 rounded hover:bg-white/20" title="Set as cover">Cover</button>
+                  }
+                  @if (image.enhancementStatus !== 'Completed') {
+                    <button type="button" (click)="enhanceImage(image.id)" [disabled]="enhancingImageIds().has(image.id)"
+                      class="text-white text-xs px-1.5 py-0.5 rounded hover:bg-white/20 disabled:opacity-40">
+                      {{ image.enhancementStatus === 'Failed' ? lang.t('detail.enhanceRetry') : lang.t('detail.enhance') }}
+                    </button>
                   }
                   <button type="button" (click)="deleteImage(image.id)"
                     class="text-white text-xs px-1.5 py-0.5 rounded hover:bg-red-500/60" title="Delete">Delete</button>

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Features.Content;
 using RealEstateAI.Application.Features.MarketingJobs;
+using RealEstateAI.Application.Features.Properties;
 using RealEstateAI.Domain.Enums;
 
 namespace RealEstateAI.Infrastructure.Jobs;
@@ -30,7 +31,8 @@ namespace RealEstateAI.Infrastructure.Jobs;
 /// </summary>
 public class MarketingJobWorker : BackgroundService
 {
-    private const int PreparingProgress = 10;
+    private const int PreparingProgress = 5;
+    private const int ImagesPreparedProgress = 15;
     private const int FinalizingProgress = 90;
 
     private readonly IMarketingJobQueue _queue;
@@ -88,11 +90,40 @@ public class MarketingJobWorker : BackgroundService
         {
             await jobService.UpdateProgressAsync(jobId, PreparingProgress, MarketingJobStep.Preparing, ct);
 
+            // Real work, not a placeholder: auto-enhances every photo on the
+            // property that isn't already enhanced (Phase 8). A property
+            // with zero photos - very common if "Market This Property" is
+            // clicked before any photo upload - is a no-op here, not a
+            // failure; photos are optional. Only a genuinely vanished
+            // property (deleted mid-flight) fails the job, same as a
+            // content-generation failure below.
+            //
+            // Deliberately its own inner scope (its own DbContext), not the
+            // outer scope shared with jobService/contentService - keeps this
+            // step's reads/writes fully independent of the job service's
+            // atomic status-transition queries (see MarketingJobService's
+            // StartJobAsync/CompleteJobAsync/etc. for the actual fix behind
+            // a real, reproduced Cancel-vs-Completion race this phase
+            // surfaced; that fix, not this scope split, is what closed it -
+            // see docs/AI.md's "Marketing Job Engine" concurrency section).
+            using (var imageScope = _serviceProvider.CreateScope())
+            {
+                var imageService = imageScope.ServiceProvider.GetRequiredService<IPropertyImageService>();
+                var imageResult = await imageService.EnhancePropertyImagesAsync(context.OrganizationId, context.PropertyId, ct);
+                if (!imageResult.Succeeded)
+                {
+                    await jobService.FailJobAsync(jobId, "Unable to generate marketing content for this property. Please try again.", ct);
+                    return;
+                }
+            }
+
+            await jobService.UpdateProgressAsync(jobId, ImagesPreparedProgress, MarketingJobStep.PreparingImages, ct);
+
             var languages = context.RequestedLanguages is { Count: > 0 }
                 ? context.RequestedLanguages
                 : new[] { ContentLanguage.English, ContentLanguage.Gujarati, ContentLanguage.Hindi };
 
-            var progressPerLanguage = (FinalizingProgress - PreparingProgress) / (double)languages.Count;
+            var progressPerLanguage = (FinalizingProgress - ImagesPreparedProgress) / (double)languages.Count;
 
             for (var i = 0; i < languages.Count; i++)
             {
@@ -111,7 +142,7 @@ public class MarketingJobWorker : BackgroundService
                     return;
                 }
 
-                var progress = PreparingProgress + (int)Math.Round(progressPerLanguage * (i + 1));
+                var progress = ImagesPreparedProgress + (int)Math.Round(progressPerLanguage * (i + 1));
                 await jobService.UpdateProgressAsync(jobId, progress, MarketingJobStep.GeneratingContent, ct);
             }
 

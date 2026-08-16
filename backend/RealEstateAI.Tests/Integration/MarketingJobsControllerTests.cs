@@ -8,6 +8,8 @@ using RealEstateAI.Application.Features.Auth;
 using RealEstateAI.Application.Features.MarketingJobs;
 using RealEstateAI.Application.Features.Properties;
 using RealEstateAI.Domain.Enums;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Processing;
 using Xunit;
 
 namespace RealEstateAI.Tests.Integration;
@@ -18,6 +20,22 @@ public class MarketingJobsControllerTests : IClassFixture<CustomWebApplicationFa
     {
         Converters = { new JsonStringEnumConverter() },
     };
+
+    // A real, standard (baseline Huffman-coded) decodable JPEG, produced via
+    // ImageSharp itself - see PropertyImagesControllerTests' identical
+    // helper for why a hand-crafted minimal JPEG isn't good enough here
+    // (this test needs the worker's real enhancement step to succeed, not
+    // just pass the upload's magic-byte check).
+    private static byte[] BuildRealJpegBytes()
+    {
+        using var image = new SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgb24>(8, 8);
+        image.Mutate(x => x.BackgroundColor(SixLabors.ImageSharp.Color.CornflowerBlue));
+        using var buffer = new MemoryStream();
+        image.SaveAsJpeg(buffer);
+        return buffer.ToArray();
+    }
+
+    private static readonly byte[] ValidJpegBytes = BuildRealJpegBytes();
 
     private readonly CustomWebApplicationFactory _factory;
 
@@ -141,6 +159,45 @@ public class MarketingJobsControllerTests : IClassFixture<CustomWebApplicationFa
         var contentResponse = await client.GetAsync($"/api/properties/{propertyId}/content");
         var assets = await contentResponse.Content.ReadFromJsonAsync<List<object>>();
         assets.Should().HaveCount(25);
+    }
+
+    [Fact]
+    public async Task Job_WithUploadedPhotos_AlsoEnhancesThem()
+    {
+        // Phase 8: "Market This Property" enhances photos as a real step
+        // (PreparingImages), not a placeholder - see MarketingJobWorker.
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Job Agency");
+
+        var form = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(ValidJpegBytes);
+        fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
+        form.Add(fileContent, "file", "photo.jpg");
+        await client.PostAsync($"/api/properties/{propertyId}/images", form);
+
+        var createResponse = await client.PostAsJsonAsync($"/api/properties/{propertyId}/marketing-jobs", new CreateMarketingJobRequest(null), JsonOptions);
+        var created = await createResponse.Content.ReadFromJsonAsync<MarketingJobDto>(JsonOptions);
+        var finalJob = await WaitForTerminalStatusAsync(client, created!.Id);
+        finalJob.Status.Should().Be(MarketingJobStatus.Completed);
+
+        var property = await client.GetFromJsonAsync<PropertyDto>($"/api/properties/{propertyId}", JsonOptions);
+        var image = property!.Images.Single();
+        image.EnhancementStatus.Should().Be(ImageEnhancementStatus.Completed);
+        image.ProcessedUrl.Should().NotBeNullOrEmpty();
+        image.Url.Should().Be(image.ProcessedUrl); // best-available Url prefers the enhanced version
+    }
+
+    [Fact]
+    public async Task Job_WithNoPhotos_StillCompletes()
+    {
+        // Photos are optional - a property marketed before any photo
+        // upload must not fail the job over having zero images to enhance.
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Job Agency");
+
+        var createResponse = await client.PostAsJsonAsync($"/api/properties/{propertyId}/marketing-jobs", new CreateMarketingJobRequest(null), JsonOptions);
+        var created = await createResponse.Content.ReadFromJsonAsync<MarketingJobDto>(JsonOptions);
+        var finalJob = await WaitForTerminalStatusAsync(client, created!.Id);
+
+        finalJob.Status.Should().Be(MarketingJobStatus.Completed);
     }
 
     [Fact]

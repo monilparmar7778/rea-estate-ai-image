@@ -59,6 +59,4 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
         return base.SaveChangesAsync(cancellationToken);
     }
-
-    public void ClearTracking() => ChangeTracker.Clear();
 }

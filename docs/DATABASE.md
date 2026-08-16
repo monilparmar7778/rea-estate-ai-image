@@ -13,7 +13,7 @@ PostgreSQL via EF Core Code-First migrations
 | `RefreshTokens` | Rotatable JWT refresh tokens | `Token` (unique), `UserId`, `ExpiresAt`, `RevokedAt`, `ReplacedByToken` |
 | `Properties` | A listing | `OrganizationId` (indexed), `Slug` (unique), `Status` (indexed), `CreatedAt` (indexed) |
 | `PropertyAmenities` | Free-text amenities per property | `PropertyId` (indexed), `Name` |
-| `PropertyImages` | Uploaded photos | `PropertyId` (indexed), `StorageKey`, `OriginalUrl`, `IsCover` |
+| `PropertyImages` | Uploaded photos + their enhanced variant (Phase 8) | `PropertyId` (indexed), `StorageKey`, `OriginalUrl`, `IsCover`, `ProcessedStorageKey`, `EnhancementStatus`, `EnhancementError` |
 | `MarketingAssets` | One generated content asset (asset type + language) | `PropertyId`, `OrganizationId` (both indexed), `AssetType`, `Language`, `Status`, `TextContent`. Unique-ish per `(PropertyId, AssetType, Language)` — see below. |
 | `ContentItems` | Line items of a structured `MarketingAsset` (carousel slides / calendar days) | `MarketingAssetId` (indexed), `SequenceNumber`, `Label`, `Content` |
 | `AiGenerations` | Audit/cost-tracking row per AI call, success or failure | `OrganizationId`, `PropertyId` (both indexed), `Provider`, `Model`, `Operation`, `Status`, `DurationMs`, `EstimatedCost` |
@@ -52,6 +52,16 @@ cost/usage data isn't silently lost when a property is deleted.
 later. `PropertyId`/`OrganizationId` on it, unlike `AiGenerations`, ARE
 real cascading FKs (matching `MarketingAssets`' pattern) - a job with no
 property left to market has no reason to be kept around.
+
+`PropertyImages.EnhancementStatus` (Phase 8) explicitly defaults to
+`'Queued'` at the database level (`HasDefaultValue` in
+`PropertyImageConfiguration`, not left to migration-generator convention) -
+without an explicit default, EF Core's migration generator backfills a new
+`NOT NULL` string-converted enum column with an empty string, which isn't
+a parseable `ImageEnhancementStatus` member and would throw the first time
+an existing row was read back. Caught before ever reaching a shared
+database, not in production - worth knowing before adding another
+`NOT NULL` enum column to an existing table.
 
 No new/unique constraint enforces "at most one active job per property" at
 the database level - that's an application-layer invariant

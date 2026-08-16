@@ -1,10 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RealEstateAI.Application.Common;
 using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Common.Models;
 using RealEstateAI.Application.Features.Properties;
 using RealEstateAI.Domain.Entities;
+using RealEstateAI.Domain.Enums;
 using RealEstateAI.Infrastructure.Storage;
 
 namespace RealEstateAI.Infrastructure.Services;
@@ -13,15 +15,27 @@ public class PropertyImageService : IPropertyImageService
 {
     private const int SignatureCheckBytes = 16;
 
+    /// <summary>Never a raw exception message/stack trace - same rule as MarketingJobWorker's failure handling.</summary>
+    private const string GenericEnhancementFailureMessage = "Image enhancement failed. Please try again.";
+
     private readonly IApplicationDbContext _db;
     private readonly IFileStorageService _fileStorage;
+    private readonly IImageEnhancementService _imageEnhancement;
     private readonly StorageSettings _settings;
+    private readonly ILogger<PropertyImageService> _logger;
 
-    public PropertyImageService(IApplicationDbContext db, IFileStorageService fileStorage, IOptions<StorageSettings> settings)
+    public PropertyImageService(
+        IApplicationDbContext db,
+        IFileStorageService fileStorage,
+        IImageEnhancementService imageEnhancement,
+        IOptions<StorageSettings> settings,
+        ILogger<PropertyImageService> logger)
     {
         _db = db;
         _fileStorage = fileStorage;
+        _imageEnhancement = imageEnhancement;
         _settings = settings.Value;
+        _logger = logger;
     }
 
     public async Task<Result<PropertyImageDto>> UploadAsync(
@@ -93,7 +107,7 @@ public class PropertyImageService : IPropertyImageService
         _db.PropertyImages.Add(image);
         await _db.SaveChangesAsync(ct);
 
-        return Result<PropertyImageDto>.Success(new PropertyImageDto(image.Id, image.OriginalUrl, image.ThumbnailUrl, image.DisplayOrder, image.IsCover));
+        return Result<PropertyImageDto>.Success(ToDto(image));
     }
 
     public async Task<Result<bool>> DeleteAsync(Guid organizationId, Guid propertyId, Guid imageId, CancellationToken ct = default)
@@ -129,6 +143,10 @@ public class PropertyImageService : IPropertyImageService
         // Best-effort physical delete after the DB row is gone - an orphaned
         // file is a cheaper failure mode than a DB row pointing at nothing.
         await _fileStorage.DeleteAsync(image.StorageKey, ct);
+        if (image.ProcessedStorageKey is { } processedKey)
+        {
+            await _fileStorage.DeleteAsync(processedKey, ct);
+        }
 
         return Result<bool>.Success(true);
     }
@@ -177,6 +195,125 @@ public class PropertyImageService : IPropertyImageService
         await _db.SaveChangesAsync(ct);
         return Result<bool>.Success(true);
     }
+
+    public async Task<Result<PropertyImageDto>> EnhanceAsync(Guid organizationId, Guid propertyId, Guid imageId, CancellationToken ct = default)
+    {
+        var image = await FindOwnedImageAsync(organizationId, propertyId, imageId, ct);
+        if (image is null)
+        {
+            return Result<PropertyImageDto>.Failure("Image not found.");
+        }
+
+        // The image existing and being owned by this org is what determines
+        // Success/Failure here (mapped to 200/404 by the controller) - an
+        // enhancement attempt that itself fails is still a "successful API
+        // call", same as a per-asset failure in content generation. The
+        // real outcome is always in the returned DTO's EnhancementStatus/
+        // EnhancementError, never hidden behind an HTTP error status.
+        await EnhanceCoreAsync(image, ct);
+        return Result<PropertyImageDto>.Success(ToDto(image));
+    }
+
+    public async Task<Result<int>> EnhancePropertyImagesAsync(Guid organizationId, Guid propertyId, CancellationToken ct = default)
+    {
+        var property = await _db.Properties
+            .Include(p => p.Images)
+            .FirstOrDefaultAsync(p => p.Id == propertyId && p.OrganizationId == organizationId, ct);
+
+        if (property is null)
+        {
+            return Result<int>.Failure("Property not found.");
+        }
+
+        var pending = property.Images.Where(i => i.EnhancementStatus != ImageEnhancementStatus.Completed).ToList();
+        var enhancedCount = 0;
+
+        foreach (var image in pending)
+        {
+            // One photo failing (corrupt file, unsupported edge case) never
+            // aborts the rest of the property's photos - same rule as
+            // IPropertyMarketingContentService.GenerateAsync.
+            if (await EnhanceCoreAsync(image, ct))
+            {
+                enhancedCount++;
+            }
+        }
+
+        return Result<int>.Success(enhancedCount);
+    }
+
+    /// <summary>
+    /// Shared implementation behind both EnhanceAsync and
+    /// EnhancePropertyImagesAsync - loads the original file, runs
+    /// IImageEnhancementService, saves the result, updates the row, and
+    /// deletes the previous enhanced file (if re-enhancing) only after the
+    /// new one is safely persisted. Returns whether it succeeded; the image
+    /// entity's EnhancementStatus/EnhancementError are always left in a
+    /// consistent, saved state either way.
+    /// </summary>
+    private async Task<bool> EnhanceCoreAsync(PropertyImage image, CancellationToken ct)
+    {
+        image.EnhancementStatus = ImageEnhancementStatus.Processing;
+        image.EnhancementError = null;
+        await _db.SaveChangesAsync(ct);
+
+        var previousProcessedKey = image.ProcessedStorageKey;
+
+        try
+        {
+            await using var original = await _fileStorage.OpenReadAsync(image.StorageKey, ct);
+            var contentType = ContentTypeFromStorageKey(image.StorageKey);
+
+            var enhanced = await _imageEnhancement.EnhanceAsync(original, contentType, ct);
+
+            await using var enhancedStream = new MemoryStream(enhanced.Content);
+            var stored = await _fileStorage.SaveAsync(enhancedStream, "enhanced", enhanced.ContentType, ct);
+
+            image.ProcessedUrl = stored.Url;
+            image.ProcessedStorageKey = stored.StorageKey;
+            image.EnhancementStatus = ImageEnhancementStatus.Completed;
+            image.EnhancementError = null;
+            image.EnhancedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync(ct);
+
+            if (previousProcessedKey is not null)
+            {
+                await _fileStorage.DeleteAsync(previousProcessedKey, ct);
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Image enhancement failed for PropertyImage {ImageId}", image.Id);
+
+            // Never surface exception details (decoder internals, file
+            // paths) to the stored/returned error - same rule as
+            // MarketingJobWorker's failure handling.
+            image.EnhancementStatus = ImageEnhancementStatus.Failed;
+            image.EnhancementError = GenericEnhancementFailureMessage;
+            await _db.SaveChangesAsync(ct);
+            return false;
+        }
+    }
+
+    private static string ContentTypeFromStorageKey(string storageKey) => Path.GetExtension(storageKey).ToLowerInvariant() switch
+    {
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".png" => "image/png",
+        ".webp" => "image/webp",
+        _ => "image/jpeg",
+    };
+
+    private static PropertyImageDto ToDto(PropertyImage image) => new(
+        image.Id,
+        image.ProcessedUrl ?? image.OriginalUrl,
+        image.ThumbnailUrl,
+        image.ProcessedUrl,
+        image.EnhancementStatus,
+        image.EnhancementError,
+        image.DisplayOrder,
+        image.IsCover);
 
     private async Task<PropertyImage?> FindOwnedImageAsync(Guid organizationId, Guid propertyId, Guid imageId, CancellationToken ct)
     {

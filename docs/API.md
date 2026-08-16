@@ -45,6 +45,21 @@ validation rules (file type, size, count limits).
 | DELETE | `/properties/{propertyId}/images/{imageId}` | Delete a photo. If it was the cover, the next photo by display order is promoted. |
 | PUT | `/properties/{propertyId}/images/{imageId}/cover` | Set this photo as the cover (unsets any other). |
 | PUT | `/properties/{propertyId}/images/reorder` | Body: JSON array of every image ID for the property, in the desired order. |
+| POST | `/properties/{propertyId}/images/{imageId}/enhance` | Runs (or re-runs) photo auto-enhancement (Phase 8 - see [AI.md](AI.md)). Always `200` if the image exists - a failed enhancement attempt is still a successful API call, reflected in the returned `enhancementStatus`/`enhancementError`, same pattern as per-asset content generation failures. `404` only if the image doesn't exist/isn't owned by the caller. |
+
+A `PropertyImageDto` looks like:
+
+```json
+{
+  "id": "...", "url": "https://.../enhanced.jpg",
+  "thumbnailUrl": null, "processedUrl": "https://.../enhanced.jpg",
+  "enhancementStatus": "Completed", "enhancementError": null,
+  "displayOrder": 0, "isCover": true
+}
+```
+
+`url` is always the best available version for display - the enhanced
+photo once `enhancementStatus` is `Completed`, the original otherwise.
 
 ### Languages (`/api/languages`)
 
@@ -142,8 +157,10 @@ stack trace.
 ## Planned endpoints (not yet implemented)
 
 Posters, brochure PDF, and reel *video* generation (Phase 5 only covers the
-*text* content behind these — copy, not rendered images/video/PDF); a
-SignalR `MarketingJobHub` for real-time progress once generation moves to a
-background job queue; public `/property/{slug}`; admin routes;
-billing/credits routes. See the product spec's Phase 6+ for the full
-intended surface.
+*text* content behind these — copy, not rendered images/video/PDF; Phase 8
+covers photo enhancement, not poster/brochure/reel rendering); public
+`/property/{slug}`; admin routes; billing/credits routes. See the product
+spec's Phase 9+ for the full intended surface. (The SignalR
+`MarketingJobHub` mentioned in earlier drafts of this doc already shipped
+in Phase 7 — see [AI.md](AI.md) — the frontend just polls instead of using
+it, a V1 choice, not a missing endpoint.)

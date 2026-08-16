@@ -56,12 +56,19 @@ Organization B, then asserts Organization A gets `404` on `GET`, `PUT`, and
 does the same for jobs: get/cancel/retry/list/create against Organization
 B's property or job all `404` for Organization A, and B's job is
 confirmed untouched afterward.
+`PropertyImagesControllerTests.Enhance_CrossOrganization_IsRejected` does
+the same for the Phase 8 enhance endpoint.
 
 - **File upload validation:** every property photo upload is checked
   against its real magic bytes (not the client-claimed content type),
   size-limited, and count-limited server-side; storage paths are always
   server-generated, never derived from the client's filename. See
   [STORAGE.md](STORAGE.md).
+- **Image enhancement failure messages are sanitized**, same rule as
+  Marketing Job failures: `PropertyImageService` never lets a decoder
+  exception's real message/stack trace reach the stored `EnhancementError`
+  or the API response - always the fixed string "Image enhancement failed.
+  Please try again." See [AI.md](AI.md)'s "Image Enhancement".
 
 ## Planned / not yet implemented
 

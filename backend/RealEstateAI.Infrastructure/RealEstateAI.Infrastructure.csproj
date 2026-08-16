@@ -24,6 +24,16 @@
     </PackageReference>
     <PackageReference Include="Microsoft.Extensions.Http" Version="8.0.1" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.10" />
+    <!-- Pinned to the 2.1.x branch (last releases under the Apache 2.0
+         license - SixLabors moved 3.x+ to a split license requiring a paid
+         commercial license above a revenue threshold, a real business risk
+         for a commercial SaaS product) at its final patch, 2.1.13, which
+         backports the fixes for the two CVEs present in 2.1.9
+         (GHSA-2cmq-823j-5qj8, GHSA-rxmq-m78w-7wmc - both crafted-image DoS
+         issues, relevant here since this pipeline decodes untrusted
+         uploads). `dotnet list package` with the vulnerable-only flag is
+         clean at 2.1.13. See docs/AI.md's "Image Enhancement" section. -->
+    <PackageReference Include="SixLabors.ImageSharp" Version="2.1.13" />
     <PackageReference Include="StackExchange.Redis" Version="2.8.16" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.0.2" />
   </ItemGroup>

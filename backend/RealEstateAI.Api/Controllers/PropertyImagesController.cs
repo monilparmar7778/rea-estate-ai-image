@@ -75,6 +75,18 @@ public class PropertyImagesController : ControllerBase
         return result.Succeeded ? NoContent() : BadRequest(new { error = result.Error });
     }
 
+    [HttpPost("{imageId:guid}/enhance")]
+    public async Task<IActionResult> Enhance(Guid propertyId, Guid imageId, CancellationToken ct)
+    {
+        if (!TryGetOrganizationId(out var organizationId, out var forbidden))
+        {
+            return forbidden;
+        }
+
+        var result = await _imageService.EnhanceAsync(organizationId, propertyId, imageId, ct);
+        return result.Succeeded ? Ok(result.Value) : NotFound(new { error = result.Error });
+    }
+
     private bool TryGetOrganizationId(out Guid organizationId, out IActionResult forbiddenResult)
     {
         if (_currentUser.OrganizationId is { } id)

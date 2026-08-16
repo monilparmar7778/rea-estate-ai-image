@@ -440,11 +440,29 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
                     b.Property<int>("DisplayOrder")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("EnhancedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EnhancementError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("EnhancementStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Queued");
+
                     b.Property<bool>("IsCover")
                         .HasColumnType("boolean");
 
                     b.Property<string>("OriginalUrl")
                         .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("ProcessedStorageKey")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 

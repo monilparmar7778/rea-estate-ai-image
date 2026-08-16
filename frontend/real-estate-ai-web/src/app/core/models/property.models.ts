@@ -23,10 +23,15 @@ export interface PropertySummary {
   coverImageUrl: string | null;
 }
 
+export type ImageEnhancementStatus = 'Queued' | 'Processing' | 'Completed' | 'Failed';
+
 export interface PropertyImage {
   id: string;
   url: string;
   thumbnailUrl: string | null;
+  processedUrl: string | null;
+  enhancementStatus: ImageEnhancementStatus;
+  enhancementError: string | null;
   displayOrder: number;
   isCover: boolean;
 }

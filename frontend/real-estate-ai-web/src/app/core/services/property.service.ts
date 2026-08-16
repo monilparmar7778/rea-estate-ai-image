@@ -43,4 +43,8 @@ export class PropertyService {
   reorderImages(propertyId: string, orderedImageIds: string[]) {
     return this.api.put<void>(`/properties/${propertyId}/images/reorder`, orderedImageIds);
   }
+
+  enhanceImage(propertyId: string, imageId: string) {
+    return this.api.post<PropertyImage>(`/properties/${propertyId}/images/${imageId}/enhance`, null);
+  }
 }

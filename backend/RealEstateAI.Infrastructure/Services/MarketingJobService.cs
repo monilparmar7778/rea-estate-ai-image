@@ -109,22 +109,35 @@ public class MarketingJobService : IMarketingJobService
 
     public async Task<Result<MarketingJobDto>> CancelJobAsync(Guid organizationId, Guid jobId, CancellationToken ct = default)
     {
+        // Atomic conditional update, not read-then-write: a plain
+        // "read row, check Status in C#, then save" has a genuine lost-update
+        // race against StartJobAsync's own read-then-write (both can read the
+        // same pre-write snapshot concurrently, then whichever SaveChanges
+        // lands second wins - discovered via a real, reproducible test
+        // flake, not hypothetical; see docs/AI.md). ExecuteUpdateAsync
+        // translates to a single `UPDATE ... WHERE ...` Postgres evaluates
+        // against the row's actual current state, closing that window
+        // entirely rather than narrowing it.
+        var cancelledAt = DateTime.UtcNow;
+        var rowsAffected = await _db.MarketingJobs
+            .Where(j => j.Id == jobId && j.OrganizationId == organizationId)
+            .Where(j => j.Status == MarketingJobStatus.Queued || j.Status == MarketingJobStatus.Processing)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(j => j.Status, MarketingJobStatus.Cancelled)
+                .SetProperty(j => j.UpdatedAt, cancelledAt), ct);
+
+        if (rowsAffected == 0)
+        {
+            var existing = await FindOwnedAsync(organizationId, jobId, ct);
+            return existing is null
+                ? Result<MarketingJobDto>.Failure("Marketing job not found.")
+                : Result<MarketingJobDto>.Failure("This job has already finished and cannot be cancelled.");
+        }
+
         var job = await FindOwnedAsync(organizationId, jobId, ct);
-        if (job is null)
-        {
-            return Result<MarketingJobDto>.Failure("Marketing job not found.");
-        }
+        await _notifier.JobUpdatedAsync(ToDto(job!), ct);
 
-        if (job.Status != MarketingJobStatus.Queued && job.Status != MarketingJobStatus.Processing)
-        {
-            return Result<MarketingJobDto>.Failure("This job has already finished and cannot be cancelled.");
-        }
-
-        job.Status = MarketingJobStatus.Cancelled;
-        await _db.SaveChangesAsync(ct);
-        await _notifier.JobUpdatedAsync(ToDto(job), ct);
-
-        return Result<MarketingJobDto>.Success(ToDto(job));
+        return Result<MarketingJobDto>.Success(ToDto(job!));
     }
 
     public async Task<Result<MarketingJobDto>> RetryJobAsync(Guid organizationId, Guid jobId, CancellationToken ct = default)
@@ -178,32 +191,46 @@ public class MarketingJobService : IMarketingJobService
 
     public async Task<Result<MarketingJobExecutionContext>> StartJobAsync(Guid jobId, CancellationToken ct = default)
     {
-        // See IApplicationDbContext.ClearTracking's doc comment: this
-        // service instance is held for the worker's entire job execution,
-        // so every worker-facing method must force a fresh read rather than
-        // risk EF Core's identity map returning a now-stale cached instance.
-        _db.ClearTracking();
-        var job = await _db.MarketingJobs.FirstOrDefaultAsync(j => j.Id == jobId, ct);
-        if (job is null)
-        {
-            return Result<MarketingJobExecutionContext>.Failure("Marketing job not found.");
-        }
+        // Atomic conditional update (Queued -> Processing), not
+        // read-then-write. A plain "ClearTracking, read fresh, check Status
+        // in C#, then SaveChanges" (the Phase 7 fix) still has a genuine
+        // lost-update race against CancelJobAsync: both can read the same
+        // pre-write "Queued" snapshot within microseconds of each other
+        // (confirmed via reproduction, not hypothetical - see
+        // docs/AI.md), and whichever SaveChanges lands second wins,
+        // regardless of which happened logically first. ExecuteUpdateAsync
+        // compiles to a single `UPDATE ... WHERE Status = 'Queued'`
+        // Postgres evaluates against the row's actual current state at
+        // execution time - there is no snapshot to go stale, so this
+        // closes the race rather than narrowing it. Every other
+        // worker-facing mutation below uses the same pattern.
+        var startedAt = DateTime.UtcNow;
+        var rowsAffected = await _db.MarketingJobs
+            .Where(j => j.Id == jobId && j.Status == MarketingJobStatus.Queued)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(j => j.Status, MarketingJobStatus.Processing)
+                .SetProperty(j => j.StartedAt, startedAt)
+                .SetProperty(j => j.UpdatedAt, startedAt), ct);
 
-        if (job.Status == MarketingJobStatus.Cancelled)
+        if (rowsAffected == 0)
         {
-            return Result<MarketingJobExecutionContext>.Failure("Job was cancelled before it started.");
-        }
+            var current = await _db.MarketingJobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == jobId, ct);
+            if (current is null)
+            {
+                return Result<MarketingJobExecutionContext>.Failure("Marketing job not found.");
+            }
 
-        if (job.Status != MarketingJobStatus.Queued)
-        {
+            if (current.Status == MarketingJobStatus.Cancelled)
+            {
+                return Result<MarketingJobExecutionContext>.Failure("Job was cancelled before it started.");
+            }
+
             // Defensive: a job should only ever be dequeued once, but never
             // silently re-run one that's already Processing/terminal.
-            return Result<MarketingJobExecutionContext>.Failure($"Job is not in a startable state (current status: {job.Status}).");
+            return Result<MarketingJobExecutionContext>.Failure($"Job is not in a startable state (current status: {current.Status}).");
         }
 
-        job.Status = MarketingJobStatus.Processing;
-        job.StartedAt = DateTime.UtcNow;
-        await _db.SaveChangesAsync(ct);
+        var job = await _db.MarketingJobs.AsNoTracking().FirstAsync(j => j.Id == jobId, ct);
         await _notifier.JobUpdatedAsync(ToDto(job), ct);
 
         return Result<MarketingJobExecutionContext>.Success(
@@ -212,49 +239,70 @@ public class MarketingJobService : IMarketingJobService
 
     public async Task UpdateProgressAsync(Guid jobId, int progressPercentage, MarketingJobStep step, CancellationToken ct = default)
     {
-        _db.ClearTracking();
-        var job = await _db.MarketingJobs.FirstOrDefaultAsync(j => j.Id == jobId, ct);
-        if (job is null || job.Status == MarketingJobStatus.Cancelled)
+        var updatedAt = DateTime.UtcNow;
+        var rowsAffected = await _db.MarketingJobs
+            .Where(j => j.Id == jobId && j.Status != MarketingJobStatus.Cancelled)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(j => j.ProgressPercentage, progressPercentage)
+                .SetProperty(j => j.CurrentStep, step)
+                .SetProperty(j => j.UpdatedAt, updatedAt), ct);
+
+        if (rowsAffected == 0)
         {
-            return; // respect an in-flight cancellation - never resurrect progress on a cancelled job
+            return; // job doesn't exist, or was cancelled - never resurrect progress on a cancelled job
         }
 
-        job.ProgressPercentage = progressPercentage;
-        job.CurrentStep = step;
-        await _db.SaveChangesAsync(ct);
-        await _notifier.JobUpdatedAsync(ToDto(job), ct);
+        var job = await _db.MarketingJobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == jobId, ct);
+        if (job is not null)
+        {
+            await _notifier.JobUpdatedAsync(ToDto(job), ct);
+        }
     }
 
     public async Task CompleteJobAsync(Guid jobId, CancellationToken ct = default)
     {
-        _db.ClearTracking();
-        var job = await _db.MarketingJobs.FirstOrDefaultAsync(j => j.Id == jobId, ct);
-        if (job is null || job.Status == MarketingJobStatus.Cancelled)
+        var completedAt = DateTime.UtcNow;
+        var rowsAffected = await _db.MarketingJobs
+            .Where(j => j.Id == jobId && j.Status != MarketingJobStatus.Cancelled)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(j => j.Status, MarketingJobStatus.Completed)
+                .SetProperty(j => j.ProgressPercentage, 100)
+                .SetProperty(j => j.CompletedAt, completedAt)
+                .SetProperty(j => j.UpdatedAt, completedAt), ct);
+
+        if (rowsAffected == 0)
         {
-            return;
+            return; // job doesn't exist, or was cancelled - never resurrect a cancelled job back to Completed
         }
 
-        job.Status = MarketingJobStatus.Completed;
-        job.ProgressPercentage = 100;
-        job.CompletedAt = DateTime.UtcNow;
-        await _db.SaveChangesAsync(ct);
-        await _notifier.JobUpdatedAsync(ToDto(job), ct);
+        var job = await _db.MarketingJobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == jobId, ct);
+        if (job is not null)
+        {
+            await _notifier.JobUpdatedAsync(ToDto(job), ct);
+        }
     }
 
     public async Task FailJobAsync(Guid jobId, string errorMessage, CancellationToken ct = default)
     {
-        _db.ClearTracking();
-        var job = await _db.MarketingJobs.FirstOrDefaultAsync(j => j.Id == jobId, ct);
-        if (job is null || job.Status == MarketingJobStatus.Cancelled)
+        var failedAt = DateTime.UtcNow;
+        var rowsAffected = await _db.MarketingJobs
+            .Where(j => j.Id == jobId && j.Status != MarketingJobStatus.Cancelled)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(j => j.Status, MarketingJobStatus.Failed)
+                .SetProperty(j => j.FailedAt, failedAt)
+                .SetProperty(j => j.ErrorMessage, errorMessage)
+                .SetProperty(j => j.UpdatedAt, failedAt), ct);
+
+        if (rowsAffected == 0)
         {
-            return;
+            return; // job doesn't exist, or was cancelled - never resurrect a cancelled job back to Failed
         }
 
-        job.Status = MarketingJobStatus.Failed;
-        job.FailedAt = DateTime.UtcNow;
-        job.ErrorMessage = errorMessage;
-        await _db.SaveChangesAsync(ct);
-        await _notifier.JobUpdatedAsync(ToDto(job), ct);
+        var job = await _db.MarketingJobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == jobId, ct);
+        if (job is not null)
+        {
+            await _notifier.JobUpdatedAsync(ToDto(job), ct);
+        }
     }
 
     public async Task<MarketingJobStatus?> GetStatusAsync(Guid jobId, CancellationToken ct = default) =>
