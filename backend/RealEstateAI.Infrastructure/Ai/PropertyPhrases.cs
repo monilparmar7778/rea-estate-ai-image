@@ -1,0 +1,124 @@
+using RealEstateAI.Domain.Enums;
+
+namespace RealEstateAI.Infrastructure.Ai;
+
+/// <summary>
+/// Per-language vocabulary for the mock provider's templated copy. Real
+/// natural-language generation for Gujarati/Hindi comes from Gemini in
+/// production - these are grammatically-correct but fixed phrase templates,
+/// good enough for development/testing without an API key. See docs/AI.md.
+/// </summary>
+internal static class PropertyPhrases
+{
+    public static string PropertyType(string type, ContentLanguage language) => (type, language) switch
+    {
+        ("Apartment", ContentLanguage.Gujarati) => "ફ્લેટ",
+        ("Apartment", ContentLanguage.Hindi) => "अपार्टमेंट",
+        ("Villa", ContentLanguage.Gujarati) => "વિલા",
+        ("Villa", ContentLanguage.Hindi) => "विला",
+        ("Plot", ContentLanguage.Gujarati) => "પ્લોટ",
+        ("Plot", ContentLanguage.Hindi) => "प्लॉट",
+        ("Commercial", ContentLanguage.Gujarati) => "કોમર્શિયલ પ્રોપર્ટી",
+        ("Commercial", ContentLanguage.Hindi) => "कमर्शियल प्रॉपर्टी",
+        ("Office", ContentLanguage.Gujarati) => "ઓફિસ",
+        ("Office", ContentLanguage.Hindi) => "ऑफिस",
+        ("Shop", ContentLanguage.Gujarati) => "દુકાન",
+        ("Shop", ContentLanguage.Hindi) => "दुकान",
+        ("Warehouse", ContentLanguage.Gujarati) => "વેરહાઉસ",
+        ("Warehouse", ContentLanguage.Hindi) => "वेयरहाउस",
+        ("Land", ContentLanguage.Gujarati) => "જમીન",
+        ("Land", ContentLanguage.Hindi) => "ज़मीन",
+        ("IndependentHouse", ContentLanguage.Gujarati) => "ઈન્ડિપેન્ડન્ટ હાઉસ",
+        ("IndependentHouse", ContentLanguage.Hindi) => "इंडिपेंडेंट हाउस",
+        (_, ContentLanguage.Gujarati) => "પ્રોપર્ટી",
+        (_, ContentLanguage.Hindi) => "प्रॉपर्टी",
+        _ => type,
+    };
+
+    public static string TransactionVerb(string transactionType, ContentLanguage language) => (transactionType, language) switch
+    {
+        ("Sale", ContentLanguage.Gujarati) => "વેચાણ માટે",
+        ("Sale", ContentLanguage.Hindi) => "बिक्री के लिए",
+        ("Rent", ContentLanguage.Gujarati) => "ભાડે આપવા માટે",
+        ("Rent", ContentLanguage.Hindi) => "किराए के लिए",
+        ("Lease", ContentLanguage.Gujarati) => "લીઝ પર",
+        ("Lease", ContentLanguage.Hindi) => "लीज़ पर",
+        (_, ContentLanguage.Gujarati) => "ઉપલબ્ધ",
+        (_, ContentLanguage.Hindi) => "उपलब्ध",
+        _ => transactionType,
+    };
+
+    public static string Furnishing(string furnishing, ContentLanguage language) => (furnishing, language) switch
+    {
+        ("Unfurnished", ContentLanguage.Gujarati) => "અનફર્નિશ્ડ",
+        ("Unfurnished", ContentLanguage.Hindi) => "अनफर्निश्ड",
+        ("Unfurnished", _) => "Unfurnished",
+        ("SemiFurnished", ContentLanguage.Gujarati) => "સેમી ફર્નિશ્ડ",
+        ("SemiFurnished", ContentLanguage.Hindi) => "सेमी फर्निश्ड",
+        ("SemiFurnished", _) => "Semi Furnished",
+        ("FullyFurnished", ContentLanguage.Gujarati) => "સંપૂર્ણ ફર્નિશ્ડ",
+        ("FullyFurnished", ContentLanguage.Hindi) => "पूरी तरह फर्निश्ड",
+        ("FullyFurnished", _) => "Fully Furnished",
+        _ => furnishing,
+    };
+
+    public static string AreaUnit(string unit, ContentLanguage language) => (unit, language) switch
+    {
+        ("SqFt", ContentLanguage.Gujarati) => "ચો.ફૂટ",
+        ("SqFt", ContentLanguage.Hindi) => "वर्ग फुट",
+        ("SqYd", ContentLanguage.Gujarati) => "ચો.વાર",
+        ("SqYd", ContentLanguage.Hindi) => "वर्ग गज",
+        ("SqFt", _) => "Sq.Ft.",
+        ("SqYd", _) => "Sq.Yd.",
+        _ => unit,
+    };
+
+    public static string Bhk(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "BHK",
+        ContentLanguage.Hindi => "BHK",
+        _ => "BHK",
+    };
+
+    public static string PriceLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "કિંમત",
+        ContentLanguage.Hindi => "कीमत",
+        _ => "Price",
+    };
+
+    public static string SiteVisitCta(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "સાઇટ વિઝિટ બુક કરવા માટે આજે જ સંપર્ક કરો.",
+        ContentLanguage.Hindi => "साइट विज़िट बुक करने के लिए आज ही संपर्क करें।",
+        _ => "Contact us today to schedule a site visit.",
+    };
+
+    public static string AmenitiesLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "સુવિધાઓ",
+        ContentLanguage.Hindi => "सुविधाएं",
+        _ => "Amenities",
+    };
+
+    public static string ReraLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "RERA નંબર",
+        ContentLanguage.Hindi => "RERA नंबर",
+        _ => "RERA No.",
+    };
+
+    public static string BuilderLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "બિલ્ડર",
+        ContentLanguage.Hindi => "बिल्डर",
+        _ => "Builder",
+    };
+
+    public static string PossessionLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "પઝેશન",
+        ContentLanguage.Hindi => "पज़ेशन",
+        _ => "Possession",
+    };
+}

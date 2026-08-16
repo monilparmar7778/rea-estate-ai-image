@@ -19,6 +19,9 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<Property> Properties => Set<Property>();
     public DbSet<PropertyImage> PropertyImages => Set<PropertyImage>();
     public DbSet<PropertyAmenity> PropertyAmenities => Set<PropertyAmenity>();
+    public DbSet<MarketingAsset> MarketingAssets => Set<MarketingAsset>();
+    public DbSet<ContentItem> ContentItems => Set<ContentItem>();
+    public DbSet<AiGeneration> AiGenerations => Set<AiGeneration>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

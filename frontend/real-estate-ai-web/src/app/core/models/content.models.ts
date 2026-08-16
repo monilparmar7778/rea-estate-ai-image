@@ -1,0 +1,49 @@
+export type ContentLanguage = 'English' | 'Gujarati' | 'Hindi';
+
+export type MarketingAssetType =
+  | 'Description' | 'ShortDescription' | 'SeoDescription' | 'InstagramCaption'
+  | 'FacebookPost' | 'WhatsAppMessage' | 'Carousel' | 'ReelScript' | 'ContentCalendar';
+
+export type MarketingAssetStatus = 'Queued' | 'Processing' | 'Completed' | 'Failed';
+
+export interface ContentItem {
+  sequenceNumber: number;
+  label: string | null;
+  content: string;
+}
+
+export interface MarketingAsset {
+  id: string;
+  propertyId: string;
+  assetType: MarketingAssetType;
+  language: ContentLanguage;
+  status: MarketingAssetStatus;
+  textContent: string | null;
+  fileUrl: string | null;
+  errorMessage: string | null;
+  items: ContentItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GenerateContentRequest {
+  languages: ContentLanguage[] | null;
+}
+
+export const ASSET_TYPE_LABELS: Record<MarketingAssetType, string> = {
+  Description: 'Property Description',
+  ShortDescription: 'Short Description',
+  SeoDescription: 'SEO Description',
+  InstagramCaption: 'Instagram Caption',
+  FacebookPost: 'Facebook Post',
+  WhatsAppMessage: 'WhatsApp Message',
+  Carousel: 'Instagram Carousel',
+  ReelScript: 'Reel Script',
+  ContentCalendar: '30-Day Content Calendar',
+};
+
+export const LANGUAGE_LABELS: Record<ContentLanguage, string> = {
+  English: 'English',
+  Gujarati: 'ગુજરાતી',
+  Hindi: 'हिन्दी',
+};

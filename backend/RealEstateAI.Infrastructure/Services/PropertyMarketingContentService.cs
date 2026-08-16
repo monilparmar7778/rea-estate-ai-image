@@ -1,0 +1,351 @@
+using Microsoft.EntityFrameworkCore;
+using RealEstateAI.Application.Common.Interfaces;
+using RealEstateAI.Application.Common.Models;
+using RealEstateAI.Application.Features.Content;
+using RealEstateAI.Domain.Entities;
+using RealEstateAI.Domain.Enums;
+
+namespace RealEstateAI.Infrastructure.Services;
+
+/// <summary>
+/// Turns IAiContentService calls into persisted MarketingAsset (+ ContentItem)
+/// rows, logging every attempt to AiGeneration. Every method is scoped to
+/// the caller's organizationId - same isolation contract as
+/// PropertyService/PropertyImageService.
+///
+/// "Market This Property" (GenerateAsync) generates the 8 simple/structured
+/// text asset types natively in each requested language (English, Gujarati,
+/// Hindi by default), plus the 30-day content calendar once in English only
+/// - a 30-day plan translated three ways over would be 90 near-duplicate
+/// rows for a planning artifact that's about scheduling, not per-language
+/// customer-facing copy. Documented in docs/AI.md.
+///
+/// A failure generating one asset never aborts the batch - each asset's
+/// Status/ErrorMessage reflects its own outcome so the caller can see
+/// exactly what succeeded and retry just the rest via RegenerateAsync.
+/// </summary>
+public class PropertyMarketingContentService : IPropertyMarketingContentService
+{
+    private static readonly MarketingAssetType[] PerLanguageAssetTypes =
+    {
+        MarketingAssetType.Description,
+        MarketingAssetType.ShortDescription,
+        MarketingAssetType.SeoDescription,
+        MarketingAssetType.InstagramCaption,
+        MarketingAssetType.FacebookPost,
+        MarketingAssetType.WhatsAppMessage,
+        MarketingAssetType.Carousel,
+        MarketingAssetType.ReelScript,
+    };
+
+    private readonly IApplicationDbContext _db;
+    private readonly IAiContentService _ai;
+
+    public PropertyMarketingContentService(IApplicationDbContext db, IAiContentService ai)
+    {
+        _db = db;
+        _ai = ai;
+    }
+
+    public async Task<Result<IReadOnlyList<MarketingAssetDto>>> GenerateAsync(
+        Guid organizationId, Guid propertyId, IReadOnlyList<ContentLanguage>? languages, CancellationToken ct = default)
+    {
+        var property = await _db.Properties
+            .Include(p => p.Amenities)
+            .FirstOrDefaultAsync(p => p.Id == propertyId && p.OrganizationId == organizationId, ct);
+
+        if (property is null)
+        {
+            return Result<IReadOnlyList<MarketingAssetDto>>.Failure("Property not found.");
+        }
+
+        var context = ToContext(property);
+        var targetLanguages = NormalizeLanguages(languages);
+
+        var assets = new List<MarketingAsset>();
+        foreach (var language in targetLanguages)
+        {
+            foreach (var type in PerLanguageAssetTypes)
+            {
+                var asset = await FindOrCreateAssetAsync(property, type, language, ct);
+                await PopulateAssetAsync(asset, context, property.Id, ct);
+                assets.Add(asset);
+            }
+        }
+
+        // Content calendar: English only, regardless of requested languages - see class remarks.
+        // Only (re)generate it when English was actually requested this call,
+        // or it doesn't exist yet - otherwise a caller that generates each
+        // language in separate sequential calls (as the frontend does, to
+        // show real per-language progress) would trigger 3 redundant AI
+        // calls for the same English-only artifact instead of 1.
+        var calendarAlreadyExists = await _db.MarketingAssets
+            .AnyAsync(a => a.PropertyId == property.Id && a.AssetType == MarketingAssetType.ContentCalendar, ct);
+
+        if (targetLanguages.Contains(ContentLanguage.English) || !calendarAlreadyExists)
+        {
+            var calendarAsset = await FindOrCreateAssetAsync(property, MarketingAssetType.ContentCalendar, ContentLanguage.English, ct);
+            await PopulateAssetAsync(calendarAsset, context, property.Id, ct);
+            assets.Add(calendarAsset);
+        }
+
+        await _db.SaveChangesAsync(ct);
+
+        return Result<IReadOnlyList<MarketingAssetDto>>.Success(assets.Select(ToDto).ToList());
+    }
+
+    public async Task<Result<IReadOnlyList<MarketingAssetDto>>> ListAsync(Guid organizationId, Guid propertyId, CancellationToken ct = default)
+    {
+        var propertyExists = await _db.Properties.AnyAsync(p => p.Id == propertyId && p.OrganizationId == organizationId, ct);
+        if (!propertyExists)
+        {
+            return Result<IReadOnlyList<MarketingAssetDto>>.Failure("Property not found.");
+        }
+
+        var assets = await _db.MarketingAssets
+            .Include(a => a.Items)
+            .Where(a => a.PropertyId == propertyId && a.OrganizationId == organizationId)
+            .OrderBy(a => a.AssetType).ThenBy(a => a.Language)
+            .ToListAsync(ct);
+
+        return Result<IReadOnlyList<MarketingAssetDto>>.Success(assets.Select(ToDto).ToList());
+    }
+
+    public async Task<Result<MarketingAssetDto>> GetByIdAsync(Guid organizationId, Guid assetId, CancellationToken ct = default)
+    {
+        var asset = await _db.MarketingAssets
+            .Include(a => a.Items)
+            .FirstOrDefaultAsync(a => a.Id == assetId && a.OrganizationId == organizationId, ct);
+
+        return asset is null
+            ? Result<MarketingAssetDto>.Failure("Content asset not found.")
+            : Result<MarketingAssetDto>.Success(ToDto(asset));
+    }
+
+    public async Task<Result<MarketingAssetDto>> RegenerateAsync(Guid organizationId, Guid assetId, CancellationToken ct = default)
+    {
+        var asset = await _db.MarketingAssets
+            .Include(a => a.Items)
+            .Include(a => a.Property).ThenInclude(p => p.Amenities)
+            .FirstOrDefaultAsync(a => a.Id == assetId && a.OrganizationId == organizationId, ct);
+
+        if (asset is null)
+        {
+            return Result<MarketingAssetDto>.Failure("Content asset not found.");
+        }
+
+        var context = ToContext(asset.Property);
+        await PopulateAssetAsync(asset, context, asset.PropertyId, ct);
+        await _db.SaveChangesAsync(ct);
+
+        return Result<MarketingAssetDto>.Success(ToDto(asset));
+    }
+
+    public async Task<Result<bool>> DeleteAsync(Guid organizationId, Guid assetId, CancellationToken ct = default)
+    {
+        var asset = await _db.MarketingAssets.FirstOrDefaultAsync(a => a.Id == assetId && a.OrganizationId == organizationId, ct);
+        if (asset is null)
+        {
+            return Result<bool>.Failure("Content asset not found.");
+        }
+
+        _db.MarketingAssets.Remove(asset);
+        await _db.SaveChangesAsync(ct);
+        return Result<bool>.Success(true);
+    }
+
+    private async Task<MarketingAsset> FindOrCreateAssetAsync(Property property, MarketingAssetType type, ContentLanguage language, CancellationToken ct)
+    {
+        var asset = await _db.MarketingAssets
+            .Include(a => a.Items)
+            .FirstOrDefaultAsync(a => a.PropertyId == property.Id && a.AssetType == type && a.Language == language, ct);
+
+        if (asset is not null)
+        {
+            return asset;
+        }
+
+        asset = new MarketingAsset
+        {
+            PropertyId = property.Id,
+            OrganizationId = property.OrganizationId,
+            AssetType = type,
+            Language = language,
+        };
+        _db.MarketingAssets.Add(asset);
+        return asset;
+    }
+
+    /// <summary>
+    /// Runs the AI call for this asset's type/language, updates its content
+    /// and status in place, and records an AiGeneration audit row -
+    /// regardless of success or failure. Never throws: a failed generation
+    /// is reflected in the asset's own Status/ErrorMessage.
+    /// </summary>
+    private async Task PopulateAssetAsync(MarketingAsset asset, PropertyContentContext context, Guid propertyId, CancellationToken ct)
+    {
+        asset.Status = MarketingAssetStatus.Processing;
+
+        var generationLog = new AiGeneration
+        {
+            OrganizationId = asset.OrganizationId,
+            PropertyId = propertyId,
+            MarketingAssetId = asset.Id,
+            Operation = MapToOperation(asset.AssetType),
+            Language = asset.Language,
+        };
+
+        try
+        {
+            var generated = await GenerateContentAsync(_ai, context, asset.AssetType, asset.Language, ct);
+
+            asset.TextContent = generated.Text;
+            asset.ErrorMessage = null;
+            asset.Status = MarketingAssetStatus.Completed;
+
+            asset.Items.Clear();
+            if (generated.Items is not null)
+            {
+                foreach (var item in generated.Items)
+                {
+                    asset.Items.Add(new ContentItem { SequenceNumber = item.Sequence, Label = item.Label, Content = item.Content });
+                }
+            }
+
+            generationLog.Provider = generated.Provider;
+            generationLog.Model = generated.Model;
+            generationLog.DurationMs = generated.DurationMs;
+            generationLog.EstimatedCost = generated.Cost;
+            generationLog.Status = MarketingAssetStatus.Completed;
+        }
+        catch (Exception ex)
+        {
+            asset.Status = MarketingAssetStatus.Failed;
+            asset.ErrorMessage = Truncate(ex.Message, 2000);
+
+            generationLog.Provider = _ai.ProviderName;
+            generationLog.Model = _ai.ModelName;
+            generationLog.Status = MarketingAssetStatus.Failed;
+            generationLog.ErrorMessage = asset.ErrorMessage;
+        }
+
+        _db.AiGenerations.Add(generationLog);
+    }
+
+    private record GeneratedItem(int Sequence, string? Label, string Content);
+    private record GeneratedContent(string? Text, IReadOnlyList<GeneratedItem>? Items, string Provider, string Model, long DurationMs, decimal Cost);
+
+    private static async Task<GeneratedContent> GenerateContentAsync(
+        IAiContentService ai, PropertyContentContext context, MarketingAssetType type, ContentLanguage language, CancellationToken ct)
+    {
+        switch (type)
+        {
+            case MarketingAssetType.Description:
+            {
+                var r = await ai.GeneratePropertyDescriptionAsync(context, language, ct);
+                return new GeneratedContent(r.Content, null, r.Provider, r.Model, r.DurationMs, r.EstimatedCost);
+            }
+            case MarketingAssetType.ShortDescription:
+            {
+                var r = await ai.GenerateShortDescriptionAsync(context, language, ct);
+                return new GeneratedContent(r.Content, null, r.Provider, r.Model, r.DurationMs, r.EstimatedCost);
+            }
+            case MarketingAssetType.SeoDescription:
+            {
+                var r = await ai.GenerateSeoDescriptionAsync(context, language, ct);
+                return new GeneratedContent(r.Content, null, r.Provider, r.Model, r.DurationMs, r.EstimatedCost);
+            }
+            case MarketingAssetType.InstagramCaption:
+            {
+                var r = await ai.GenerateInstagramCaptionAsync(context, language, ct);
+                return new GeneratedContent(r.Content, null, r.Provider, r.Model, r.DurationMs, r.EstimatedCost);
+            }
+            case MarketingAssetType.FacebookPost:
+            {
+                var r = await ai.GenerateFacebookPostAsync(context, language, ct);
+                return new GeneratedContent(r.Content, null, r.Provider, r.Model, r.DurationMs, r.EstimatedCost);
+            }
+            case MarketingAssetType.WhatsAppMessage:
+            {
+                var r = await ai.GenerateWhatsAppMessageAsync(context, language, ct);
+                return new GeneratedContent(r.Content, null, r.Provider, r.Model, r.DurationMs, r.EstimatedCost);
+            }
+            case MarketingAssetType.ReelScript:
+            {
+                var r = await ai.GenerateReelScriptAsync(context, language, ct);
+                return new GeneratedContent(r.Content, null, r.Provider, r.Model, r.DurationMs, r.EstimatedCost);
+            }
+            case MarketingAssetType.Carousel:
+            {
+                var r = await ai.GenerateCarouselCopyAsync(context, language, ct);
+                var items = r.Items.Select((text, index) => new GeneratedItem(index, null, text)).ToList();
+                return new GeneratedContent(null, items, r.Provider, r.Model, r.DurationMs, r.EstimatedCost);
+            }
+            case MarketingAssetType.ContentCalendar:
+            {
+                var r = await ai.GenerateThirtyDayCalendarAsync(context, ct);
+                var items = r.Items.Select(d => new GeneratedItem(d.Day, d.Platform, d.Content)).ToList();
+                return new GeneratedContent(null, items, r.Provider, r.Model, r.DurationMs, r.EstimatedCost);
+            }
+            default:
+                throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown marketing asset type.");
+        }
+    }
+
+    private static AiOperation MapToOperation(MarketingAssetType type) => type switch
+    {
+        MarketingAssetType.Description => AiOperation.Description,
+        MarketingAssetType.ShortDescription => AiOperation.ShortDescription,
+        MarketingAssetType.SeoDescription => AiOperation.SeoDescription,
+        MarketingAssetType.InstagramCaption => AiOperation.InstagramCaption,
+        MarketingAssetType.FacebookPost => AiOperation.FacebookPost,
+        MarketingAssetType.WhatsAppMessage => AiOperation.WhatsAppMessage,
+        MarketingAssetType.Carousel => AiOperation.Carousel,
+        MarketingAssetType.ReelScript => AiOperation.ReelScript,
+        MarketingAssetType.ContentCalendar => AiOperation.ContentCalendar,
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
+    };
+
+    private static IReadOnlyList<ContentLanguage> NormalizeLanguages(IReadOnlyList<ContentLanguage>? languages) =>
+        (languages is { Count: > 0 } ? languages : new[] { ContentLanguage.English, ContentLanguage.Gujarati, ContentLanguage.Hindi })
+        .Distinct()
+        .ToList();
+
+    private static PropertyContentContext ToContext(Property property) => new(
+        property.Title,
+        property.PropertyType.ToString(),
+        property.TransactionType.ToString(),
+        property.Bhk,
+        property.Price,
+        property.Area,
+        property.AreaUnit.ToString(),
+        property.City,
+        property.Locality,
+        property.Address,
+        property.Furnishing?.ToString(),
+        property.Floor,
+        property.TotalFloors,
+        property.Bedrooms,
+        property.Bathrooms,
+        property.Parking,
+        property.ReraNumber,
+        property.BuilderName,
+        property.PossessionDate,
+        property.Status,
+        property.Amenities.Select(a => a.Name).ToList());
+
+    private static MarketingAssetDto ToDto(MarketingAsset asset) => new(
+        asset.Id,
+        asset.PropertyId,
+        asset.AssetType,
+        asset.Language,
+        asset.Status,
+        asset.TextContent,
+        asset.FileUrl,
+        asset.ErrorMessage,
+        asset.Items.OrderBy(i => i.SequenceNumber).Select(i => new ContentItemDto(i.SequenceNumber, i.Label, i.Content)).ToList(),
+        asset.CreatedAt,
+        asset.UpdatedAt);
+
+    private static string Truncate(string value, int maxLength) => value.Length <= maxLength ? value : value[..maxLength];
+}

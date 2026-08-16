@@ -24,24 +24,7 @@
         </div>
       </div>
 
-      <!-- Market This Property CTA -->
-      <div class="mt-6 bg-gradient-to-r from-brand-600 to-brand-700 rounded-xl p-6 text-white flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <h2 class="text-lg font-bold">✨ Market This Property</h2>
-          <p class="text-brand-50 text-sm mt-1">
-            One click generates the full marketing kit: descriptions, social posts, posters, brochure, and reels
-            in English, Gujarati, and Hindi.
-          </p>
-        </div>
-        <button
-          type="button"
-          disabled
-          title="The AI marketing engine is still being built - see the project roadmap."
-          class="bg-white/20 text-white font-semibold px-5 py-2.5 rounded-lg cursor-not-allowed whitespace-nowrap"
-        >
-          Coming soon
-        </button>
-      </div>
+      <app-marketing-content [propertyId]="p.id" />
 
       <div class="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div class="bg-white border border-slate-200 rounded-xl p-5">

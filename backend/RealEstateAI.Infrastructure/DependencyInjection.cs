@@ -2,9 +2,12 @@ using Amazon.S3;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Features.Auth;
+using RealEstateAI.Application.Features.Content;
 using RealEstateAI.Application.Features.Properties;
+using RealEstateAI.Infrastructure.Ai;
 using RealEstateAI.Infrastructure.Persistence;
 using RealEstateAI.Infrastructure.Services;
 using RealEstateAI.Infrastructure.Storage;
@@ -32,6 +35,53 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IPropertyService, PropertyService>();
         services.AddScoped<IPropertyImageService, PropertyImageService>();
+        services.AddScoped<IPropertyMarketingContentService, PropertyMarketingContentService>();
+
+        services.Configure<GeminiSettings>(configuration.GetSection("Ai:Gemini"));
+
+        // Accept the plain GEMINI_API_KEY env var (as named in the product
+        // spec and .env.example) in addition to the nested Ai__Gemini__ApiKey
+        // convention ASP.NET Core's config system reads automatically -
+        // whichever is set wins if appsettings.json's ApiKey is empty.
+        var geminiApiKey = configuration["Ai:Gemini:ApiKey"];
+        if (string.IsNullOrWhiteSpace(geminiApiKey))
+        {
+            geminiApiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY");
+        }
+
+        if (!string.IsNullOrWhiteSpace(geminiApiKey))
+        {
+            services.PostConfigure<GeminiSettings>(settings => settings.ApiKey = geminiApiKey);
+        }
+
+        // The app must work without any AI credentials: only use Gemini when
+        // both Ai:Provider=Gemini AND a real API key are configured. Any
+        // other combination (including Provider=Gemini with a missing key -
+        // a likely misconfiguration) falls back to the mock provider rather
+        // than failing to start or throwing at request time.
+        var aiProvider = configuration["Ai:Provider"] ?? "Mock";
+        var useGemini = string.Equals(aiProvider, "Gemini", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(geminiApiKey);
+
+        if (useGemini)
+        {
+            services.AddHttpClient<IAiContentService, GeminiAiContentService>((sp, client) =>
+            {
+                var geminiSettings = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<GeminiSettings>>().Value;
+                client.BaseAddress = new Uri(geminiSettings.BaseUrl);
+                client.Timeout = TimeSpan.FromSeconds(geminiSettings.TimeoutSeconds + 5);
+            });
+        }
+        else
+        {
+            if (string.Equals(aiProvider, "Gemini", StringComparison.OrdinalIgnoreCase))
+            {
+                using var loggerFactory = LoggerFactory.Create(builder => builder.AddConsole());
+                loggerFactory.CreateLogger("RealEstateAI.Infrastructure.DependencyInjection")
+                    .LogWarning("Ai:Provider is set to 'Gemini' but Ai:Gemini:ApiKey is not configured - falling back to MockAiContentService.");
+            }
+
+            services.AddScoped<IAiContentService, MockAiContentService>();
+        }
 
         var storageProvider = configuration["Storage:Provider"] ?? "Local";
         if (string.Equals(storageProvider, "S3", StringComparison.OrdinalIgnoreCase))

@@ -5,6 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { PropertyService } from '../../../core/services/property.service';
 import { Property } from '../../../core/models/property.models';
 import { formatIndianCurrency } from '../../../core/utils/indian-currency';
+import { MarketingContentComponent } from '../marketing-content/marketing-content.component';
 
 const MAX_PHOTOS = 30;
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -12,7 +13,7 @@ const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 @Component({
   selector: 'app-property-detail',
   standalone: true,
-  imports: [RouterLink, DatePipe],
+  imports: [RouterLink, DatePipe, MarketingContentComponent],
   templateUrl: './property-detail.component.html',
 })
 export class PropertyDetailComponent {

@@ -46,6 +46,30 @@ validation rules (file type, size, count limits).
 | PUT | `/properties/{propertyId}/images/{imageId}/cover` | Set this photo as the cover (unsets any other). |
 | PUT | `/properties/{propertyId}/images/reorder` | Body: JSON array of every image ID for the property, in the desired order. |
 
+### Marketing Content (`/api/properties/{propertyId}/content`, `/api/content/{id}`)
+
+Same org-scoping rules as Properties. Generation runs synchronously (no
+background job queue yet — see [AI.md](AI.md)); with the Mock provider
+(the dev default) this is effectively instant. See [AI.md](AI.md) for the
+provider architecture, factuality rules, and why the calendar is
+English-only.
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/properties/{propertyId}/content/generate` | Generates (or regenerates, upserting existing rows) the marketing kit. Body: `{ "languages": ["English", "Gujarati", "Hindi"] }` — omit/`null` for all three. Returns the full list of `MarketingAsset`s touched by this call. |
+| GET | `/properties/{propertyId}/content` | Lists every generated asset for the property. |
+| GET | `/content/{id}` | A single asset by ID. |
+| POST | `/content/{id}/regenerate` | Re-runs generation for just this one asset, in place (same ID). |
+| DELETE | `/content/{id}` | Deletes a single asset. |
+
+Each `MarketingAsset` has an `assetType` (`Description` \|
+`ShortDescription` \| `SeoDescription` \| `InstagramCaption` \|
+`FacebookPost` \| `WhatsAppMessage` \| `Carousel` \| `ReelScript` \|
+`ContentCalendar`), a `language`, a `status`
+(`Queued`\|`Processing`\|`Completed`\|`Failed`), `textContent` for simple
+assets, and `items` (`[{ sequenceNumber, label, content }]`) for the
+structured `Carousel` (slides) and `ContentCalendar` (days) types.
+
 ### System
 
 | Method | Path | Description |
@@ -65,6 +89,9 @@ stack trace.
 
 ## Planned endpoints (not yet implemented)
 
-`/api/properties/{id}/marketing/generate` (+ SignalR `MarketingJobHub` for
-progress), public `/property/{slug}`, admin routes, billing/credits routes.
-See the product spec's Phase 5+ for the full intended surface.
+Posters, brochure PDF, and reel *video* generation (Phase 5 only covers the
+*text* content behind these — copy, not rendered images/video/PDF); a
+SignalR `MarketingJobHub` for real-time progress once generation moves to a
+background job queue; public `/property/{slug}`; admin routes;
+billing/credits routes. See the product spec's Phase 6+ for the full
+intended surface.

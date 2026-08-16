@@ -16,6 +16,9 @@ public interface IApplicationDbContext
     DbSet<Property> Properties { get; }
     DbSet<PropertyImage> PropertyImages { get; }
     DbSet<PropertyAmenity> PropertyAmenities { get; }
+    DbSet<MarketingAsset> MarketingAssets { get; }
+    DbSet<ContentItem> ContentItems { get; }
+    DbSet<AiGeneration> AiGenerations { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
