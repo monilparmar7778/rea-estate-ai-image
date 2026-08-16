@@ -59,7 +59,7 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var assets = await response.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
-        assets.Should().HaveCount(25); // 8 per-language types x 3 languages + 1 English-only calendar
+        assets.Should().HaveCount(28); // 9 per-language types (incl. Poster) x 3 languages + 1 English-only calendar
         assets!.Should().OnlyContain(a => a.Status == MarketingAssetStatus.Completed);
         assets!.Select(a => a.Language).Distinct().Should().BeEquivalentTo(new[] { ContentLanguage.English, ContentLanguage.Gujarati, ContentLanguage.Hindi });
         assets.Should().ContainSingle(a => a.AssetType == MarketingAssetType.ContentCalendar);
@@ -76,7 +76,7 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
             new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
 
         var assets = await response.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
-        assets.Should().HaveCount(9); // 8 English + 1 calendar
+        assets.Should().HaveCount(10); // 9 English (incl. Poster) + 1 calendar
         assets!.Should().OnlyContain(a => a.Language == ContentLanguage.English);
     }
 
@@ -129,7 +129,7 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
 
         listResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         var assets = await listResponse.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
-        assets.Should().HaveCount(9);
+        assets.Should().HaveCount(10);
     }
 
     [Fact]
@@ -181,6 +181,75 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
 
         var getResponse = await client.GetAsync($"/api/content/{target.Id}");
         getResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Generate_IncludesACompletedPosterPerLanguage_EvenWithoutAnyPhotoUploaded()
+    {
+        // Photos are optional - RegisterAgencyWithPropertyAsync doesn't
+        // upload one, so this also proves the gradient-background fallback
+        // path (see PosterRenderingService) works end to end, not just the
+        // photo-composited path.
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
+
+        var response = await client.PostAsJsonAsync($"/api/properties/{propertyId}/content/generate", new GenerateContentRequest(null), JsonOptions);
+        var assets = await response.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
+
+        var posters = assets!.Where(a => a.AssetType == MarketingAssetType.Poster).ToList();
+        posters.Should().HaveCount(3);
+        posters.Select(p => p.Language).Should().BeEquivalentTo(new[] { ContentLanguage.English, ContentLanguage.Gujarati, ContentLanguage.Hindi });
+        posters.Should().OnlyContain(p => p.Status == MarketingAssetStatus.Completed);
+        posters.Should().OnlyContain(p => p.FileUrl != null && p.FileUrl.Contains("/uploads/"));
+        posters.Should().OnlyContain(p => p.TextContent == null); // a poster is an image, never text
+    }
+
+    [Fact]
+    public async Task Regenerate_OnPosterAsset_ProducesANewFileAtTheSameAssetId()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
+        var genResponse = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/content/generate", new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var assets = await genResponse.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
+        var original = assets!.Single(a => a.AssetType == MarketingAssetType.Poster);
+
+        var regenResponse = await client.PostAsync($"/api/content/{original.Id}/regenerate", null);
+
+        regenResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var regenerated = await regenResponse.Content.ReadFromJsonAsync<MarketingAssetDto>(JsonOptions);
+        regenerated!.Id.Should().Be(original.Id);
+        regenerated.Status.Should().Be(MarketingAssetStatus.Completed);
+        regenerated.FileUrl.Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task Generate_WithCorruptCoverPhoto_FailsOnlyThePosterWithASafeGenericMessage()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
+
+        // Valid JPEG magic bytes (passes upload's FileSignatureValidator)
+        // but an undecodable body - proves the poster failure path is real
+        // and sanitized, same technique as
+        // PropertyImagesControllerTests.Enhance_ForCorruptImageData_...
+        var corruptJpeg = Convert.FromHexString("FFD8FF" + string.Concat(Enumerable.Repeat("00", 64)));
+        var form = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(corruptJpeg);
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        form.Add(fileContent, "file", "broken.jpg");
+        await client.PostAsync($"/api/properties/{propertyId}/images", form);
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/content/generate", new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var assets = await response.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
+
+        var poster = assets!.Single(a => a.AssetType == MarketingAssetType.Poster);
+        poster.Status.Should().Be(MarketingAssetStatus.Failed);
+        poster.ErrorMessage.Should().Be("Poster generation failed. Please try again.");
+        poster.FileUrl.Should().BeNullOrEmpty();
+
+        // One asset failing never aborts the batch - the AI text assets
+        // succeed regardless (unrelated to the corrupt photo).
+        var others = assets!.Where(a => a.AssetType != MarketingAssetType.Poster).ToList();
+        others.Should().OnlyContain(a => a.Status == MarketingAssetStatus.Completed);
     }
 
     [Fact]

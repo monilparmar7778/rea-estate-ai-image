@@ -167,6 +167,23 @@ describe('MarketingContentComponent', () => {
     fixture.detectChanges();
   }));
 
+  it('renders a Poster asset as an image, not text, and hides the Copy button for it', () => {
+    const poster: MarketingAsset = {
+      id: 'poster-1', propertyId: PROPERTY_ID, assetType: 'Poster', language: 'English',
+      status: 'Completed', textContent: null, fileUrl: 'https://example.test/poster.jpg', errorMessage: null,
+      items: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    };
+    flushInitialLoad([], [poster]);
+
+    const img: HTMLImageElement | null = fixture.nativeElement.querySelector('img[src="https://example.test/poster.jpg"]');
+    expect(img).not.toBeNull();
+
+    // Copy doesn't make sense for an image asset - only Regenerate should show.
+    const buttons: string[] = Array.from(fixture.nativeElement.querySelectorAll('button')).map((b: any) => b.textContent.trim());
+    expect(buttons).not.toContain('Copy');
+    expect(buttons.some((b) => b.includes('Regenerate'))).toBeTrue();
+  });
+
   it('shows localized job status messages when the UI language is switched', () => {
     flushInitialLoad();
     const languageService = TestBed.inject(LanguageService);

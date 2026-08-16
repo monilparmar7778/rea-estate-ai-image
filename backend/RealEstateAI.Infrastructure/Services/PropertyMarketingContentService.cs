@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Common.Models;
 using RealEstateAI.Application.Features.Content;
@@ -36,15 +37,30 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         MarketingAssetType.WhatsAppMessage,
         MarketingAssetType.Carousel,
         MarketingAssetType.ReelScript,
+        MarketingAssetType.Poster,
     };
+
+    /// <summary>Never a raw exception message - same sanitization rule as image enhancement/job failures.</summary>
+    private const string GenericPosterFailureMessage = "Poster generation failed. Please try again.";
 
     private readonly IApplicationDbContext _db;
     private readonly IAiContentService _ai;
+    private readonly IFileStorageService _fileStorage;
+    private readonly IPosterRenderingService _posterRenderer;
+    private readonly ILogger<PropertyMarketingContentService> _logger;
 
-    public PropertyMarketingContentService(IApplicationDbContext db, IAiContentService ai)
+    public PropertyMarketingContentService(
+        IApplicationDbContext db,
+        IAiContentService ai,
+        IFileStorageService fileStorage,
+        IPosterRenderingService posterRenderer,
+        ILogger<PropertyMarketingContentService> logger)
     {
         _db = db;
         _ai = ai;
+        _fileStorage = fileStorage;
+        _posterRenderer = posterRenderer;
+        _logger = logger;
     }
 
     public async Task<Result<IReadOnlyList<MarketingAssetDto>>> GenerateAsync(
@@ -52,6 +68,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
     {
         var property = await _db.Properties
             .Include(p => p.Amenities)
+            .Include(p => p.Images)
             .FirstOrDefaultAsync(p => p.Id == propertyId && p.OrganizationId == organizationId, ct);
 
         if (property is null)
@@ -68,7 +85,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             foreach (var type in PerLanguageAssetTypes)
             {
                 var asset = await FindOrCreateAssetAsync(property, type, language, ct);
-                await PopulateAssetAsync(asset, context, property.Id, ct);
+                await PopulateAssetAsync(asset, context, property, ct);
                 assets.Add(asset);
             }
         }
@@ -85,7 +102,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         if (targetLanguages.Contains(ContentLanguage.English) || !calendarAlreadyExists)
         {
             var calendarAsset = await FindOrCreateAssetAsync(property, MarketingAssetType.ContentCalendar, ContentLanguage.English, ct);
-            await PopulateAssetAsync(calendarAsset, context, property.Id, ct);
+            await PopulateAssetAsync(calendarAsset, context, property, ct);
             assets.Add(calendarAsset);
         }
 
@@ -127,6 +144,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         var asset = await _db.MarketingAssets
             .Include(a => a.Items)
             .Include(a => a.Property).ThenInclude(p => p.Amenities)
+            .Include(a => a.Property).ThenInclude(p => p.Images)
             .FirstOrDefaultAsync(a => a.Id == assetId && a.OrganizationId == organizationId, ct);
 
         if (asset is null)
@@ -135,7 +153,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         }
 
         var context = ToContext(asset.Property);
-        await PopulateAssetAsync(asset, context, asset.PropertyId, ct);
+        await PopulateAssetAsync(asset, context, asset.Property, ct);
         await _db.SaveChangesAsync(ct);
 
         return Result<MarketingAssetDto>.Success(ToDto(asset));
@@ -177,19 +195,28 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
     }
 
     /// <summary>
-    /// Runs the AI call for this asset's type/language, updates its content
-    /// and status in place, and records an AiGeneration audit row -
-    /// regardless of success or failure. Never throws: a failed generation
-    /// is reflected in the asset's own Status/ErrorMessage.
+    /// Populates one asset in place and never throws - a failed generation
+    /// is reflected in the asset's own Status/ErrorMessage, not an
+    /// exception the caller has to handle. Poster (Phase 9) branches to
+    /// RenderPosterAsync instead of the AI text pipeline below - it isn't
+    /// an AI call, so it doesn't log an AiGeneration row (that table is
+    /// specifically the AI-provider cost/audit trail; a deterministic
+    /// renderer has no cost or provider to track).
     /// </summary>
-    private async Task PopulateAssetAsync(MarketingAsset asset, PropertyContentContext context, Guid propertyId, CancellationToken ct)
+    private async Task PopulateAssetAsync(MarketingAsset asset, PropertyContentContext context, Property property, CancellationToken ct)
     {
+        if (asset.AssetType == MarketingAssetType.Poster)
+        {
+            await RenderPosterAsync(asset, context, property, ct);
+            return;
+        }
+
         asset.Status = MarketingAssetStatus.Processing;
 
         var generationLog = new AiGeneration
         {
             OrganizationId = asset.OrganizationId,
-            PropertyId = propertyId,
+            PropertyId = property.Id,
             MarketingAssetId = asset.Id,
             Operation = MapToOperation(asset.AssetType),
             Language = asset.Language,
@@ -230,6 +257,61 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         }
 
         _db.AiGenerations.Add(generationLog);
+    }
+
+    /// <summary>
+    /// Renders a poster image and saves it via IFileStorageService,
+    /// pointing the asset's FileUrl at the result. Uses the property's
+    /// cover photo when one exists (preferring the enhanced Phase 8
+    /// version, same "prefer processed" rule as everywhere else it's
+    /// used) - a property with no photos yet still gets a real, usable
+    /// poster (gradient background), never a failure just for lacking a
+    /// photo. Failure messages are sanitized (generic string, never the
+    /// raw exception) - stricter than the AI text path above, since image
+    /// decode/render errors are more likely to leak internal detail
+    /// (file paths, codec internals) than an AI provider's error text.
+    /// </summary>
+    private async Task RenderPosterAsync(MarketingAsset asset, PropertyContentContext context, Property property, CancellationToken ct)
+    {
+        asset.Status = MarketingAssetStatus.Processing;
+
+        try
+        {
+            var cover = property.Images.FirstOrDefault(i => i.IsCover) ?? property.Images.MinBy(i => i.DisplayOrder);
+
+            Stream? coverStream = null;
+            if (cover is not null)
+            {
+                var storageKey = cover.ProcessedStorageKey ?? cover.StorageKey;
+                coverStream = await _fileStorage.OpenReadAsync(storageKey, ct);
+            }
+
+            PosterRenderResult rendered;
+            try
+            {
+                rendered = await _posterRenderer.RenderAsync(context, asset.Language, coverStream, ct);
+            }
+            finally
+            {
+                if (coverStream is not null)
+                {
+                    await coverStream.DisposeAsync();
+                }
+            }
+
+            await using var contentStream = new MemoryStream(rendered.Content);
+            var stored = await _fileStorage.SaveAsync(contentStream, "poster", rendered.ContentType, ct);
+
+            asset.FileUrl = stored.Url;
+            asset.ErrorMessage = null;
+            asset.Status = MarketingAssetStatus.Completed;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Poster generation failed for MarketingAsset {AssetId}", asset.Id);
+            asset.Status = MarketingAssetStatus.Failed;
+            asset.ErrorMessage = GenericPosterFailureMessage;
+        }
     }
 
     private record GeneratedItem(int Sequence, string? Label, string Content);

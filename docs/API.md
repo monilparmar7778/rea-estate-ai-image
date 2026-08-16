@@ -132,10 +132,13 @@ than silently generating with an undefined language value. Covered by
 Each `MarketingAsset` has an `assetType` (`Description` \|
 `ShortDescription` \| `SeoDescription` \| `InstagramCaption` \|
 `FacebookPost` \| `WhatsAppMessage` \| `Carousel` \| `ReelScript` \|
-`ContentCalendar`), a `language`, a `status`
+`ContentCalendar` \| `Poster`), a `language`, a `status`
 (`Queued`\|`Processing`\|`Completed`\|`Failed`), `textContent` for simple
-assets, and `items` (`[{ sequenceNumber, label, content }]`) for the
-structured `Carousel` (slides) and `ContentCalendar` (days) types.
+assets, `items` (`[{ sequenceNumber, label, content }]`) for the
+structured `Carousel` (slides) and `ContentCalendar` (days) types, and
+`fileUrl` for `Poster` - a rendered image (Phase 9, see
+[AI.md](AI.md)'s "Poster Generator"), the one asset type where
+`textContent`/`items` stay empty and `fileUrl` carries the result instead.
 
 ### System
 
@@ -156,11 +159,12 @@ stack trace.
 
 ## Planned endpoints (not yet implemented)
 
-Posters, brochure PDF, and reel *video* generation (Phase 5 only covers the
-*text* content behind these — copy, not rendered images/video/PDF; Phase 8
-covers photo enhancement, not poster/brochure/reel rendering); public
-`/property/{slug}`; admin routes; billing/credits routes. See the product
-spec's Phase 9+ for the full intended surface. (The SignalR
+Carousel *images* and brochure PDF and reel *video* rendering (Phase 5
+only covers the *text* content behind these — copy, not rendered images/
+video/PDF; Phase 8 covers photo enhancement and Phase 9 covers poster
+image rendering specifically, not carousel/brochure/reel rendering);
+public `/property/{slug}`; admin routes; billing/credits routes. See the
+product spec's Phase 10+ for the full intended surface. (The SignalR
 `MarketingJobHub` mentioned in earlier drafts of this doc already shipped
 in Phase 7 — see [AI.md](AI.md) — the frontend just polls instead of using
 it, a V1 choice, not a missing endpoint.)

@@ -34,8 +34,28 @@
          uploads). `dotnet list package` with the vulnerable-only flag is
          clean at 2.1.13. See docs/AI.md's "Image Enhancement" section. -->
     <PackageReference Include="SixLabors.ImageSharp" Version="2.1.13" />
+    <!-- Same Apache 2.0 vs. split-license reasoning as ImageSharp core
+         above. Pinned to 1.0.0 specifically, not a later 2.x/3.x - those
+         depend on ImageSharp core 3.x+ (the split-licensed line), so 1.0.0
+         is the newest release still compatible with core 2.1.x at all;
+         verified to work correctly (including real Gujarati/Devanagari
+         glyph shaping via the bundled Noto fonts, and RichTextOptions
+         word-wrap) before adopting it. Used by the Phase 9 poster renderer
+         to draw text (price, BHK, locality) onto a property photo. -->
+    <PackageReference Include="SixLabors.ImageSharp.Drawing" Version="1.0.0" />
+    <PackageReference Include="SixLabors.Fonts" Version="1.0.0" />
     <PackageReference Include="StackExchange.Redis" Version="2.8.16" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Noto fonts bundled for poster text rendering (Phase 9) - the VPS
+         this runs on has no system fonts with Gujarati/Devanagari glyphs
+         (verified: fc-list found none), so these must ship with the app
+         rather than relying on the host. SIL Open Font License, see
+         Assets/Fonts/OFL.txt and NOTICE.md. -->
+    <None Include="Assets\Fonts\*.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\Fonts\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <PropertyGroup>

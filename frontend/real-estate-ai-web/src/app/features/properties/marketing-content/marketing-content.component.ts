@@ -203,6 +203,6 @@ export class MarketingContentComponent implements OnInit {
 }
 
 const ASSET_ORDER: MarketingAssetType[] = [
-  'Description', 'ShortDescription', 'SeoDescription', 'InstagramCaption',
+  'Poster', 'Description', 'ShortDescription', 'SeoDescription', 'InstagramCaption',
   'FacebookPost', 'WhatsAppMessage', 'Carousel', 'ReelScript', 'ContentCalendar',
 ];

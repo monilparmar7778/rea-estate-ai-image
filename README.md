@@ -28,7 +28,8 @@ check before relying on it.**
 | 6 | Language engine (canonical `ILanguageService`, global UI language selector + persisted localization, centralized enum display-names, culture-aware date formatting) | ✅ Done, tested end-to-end |
 | 7 | Marketing Job Engine ("✨ Market This Property" now creates a background `MarketingJob` instead of blocking the request; in-process queue + worker, real progress, cancel/retry, SignalR contract) | ✅ Done, tested end-to-end |
 | 8 | Image Enhancement (auto photo enhancement via classic image processing, wired into both the photo manager UI and the Marketing Job Engine's `PreparingImages` step) | ✅ Done, tested end-to-end |
-| 9+ | Rendered posters/carousel images, brochure PDF, reel video, credits, billing, admin, analytics | 🚧 Not started |
+| 9 | Poster Generator (renders a real price/BHK/location poster image per language from the cover photo, via classic image composition + bundled Gujarati/Hindi/Latin fonts; folded into the existing "Market This Property" flow as a 9th per-language asset type) | ✅ Done, tested end-to-end |
+| 10+ | Rendered carousel images, brochure PDF, reel video, credits, billing, admin, analytics | 🚧 Not started |
 
 Everything marked ✅ has been built for real, compiled, and verified against
 a live Postgres database (not mocked out) — see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)

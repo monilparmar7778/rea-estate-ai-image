@@ -36,6 +36,10 @@
   exception's type, message, and stack trace (which could include internal
   file paths or other implementation detail) never reach the database row
   or the API response. See [AI.md](AI.md)'s "Failure handling and retries".
+- **Poster generation failure messages are sanitized too** (Phase 9) -
+  same rule, a fixed generic string ("Poster generation failed. Please try
+  again."), never the raw ImageSharp/decoder exception. See
+  [AI.md](AI.md)'s "Poster Generator".
 
 ## Verified by tests
 

@@ -46,6 +46,11 @@ public static class DependencyInjection
         // credentials to configure). See docs/AI.md's "Image Enhancement".
         services.AddSingleton<IImageEnhancementService, AutoEnhanceImageEnhancementService>();
 
+        // Poster Generator (Phase 9) - same reasoning: stateless rendering,
+        // no external credentials. The bundled Noto fonts are loaded once
+        // in this singleton's static constructor rather than per-request.
+        services.AddSingleton<IPosterRenderingService, PosterRenderingService>();
+
         // Marketing Job Engine (Phase 7) - in-process bounded queue +
         // background worker, no external broker. See docs/AI.md's
         // "Marketing Job Engine" section for the full architecture and its

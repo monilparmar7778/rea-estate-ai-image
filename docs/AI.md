@@ -220,11 +220,11 @@ turns `IAiContentService` calls into persisted `MarketingAsset` (+
 `ContentItem` for structured Carousel/Calendar assets) rows, logging every
 attempt — success or failure — to `AiGeneration`.
 
-- **"Market This Property" generates 25 assets per property**: 8 asset
-  types × 3 languages (24) + 1 English-only `ContentCalendar`. A 30-day
-  calendar translated three ways over would be 90 near-duplicate rows for
-  a scheduling artifact, not customer-facing per-language copy — so it's
-  English-only by design.
+- **"Market This Property" generates 28 assets per property**: 9 asset
+  types × 3 languages (27, including Phase 9's `Poster`) + 1 English-only
+  `ContentCalendar`. A 30-day calendar translated three ways over would be
+  90 near-duplicate rows for a scheduling artifact, not customer-facing
+  per-language copy — so it's English-only by design.
 - **Upsert, not append.** Calling generate again for a property updates
   the existing `MarketingAsset` row per (property, asset type, language)
   rather than creating duplicates — the frontend's "Regenerate all" and
@@ -551,6 +551,103 @@ WEBP uploads are re-encoded as PNG for their enhanced variant (2.1.x's
 Apache-licensed line has no WEBP encoder) - the caller always uses the
 `ContentType` `IImageEnhancementService.EnhanceAsync` actually returns, not
 an assumption that it matches the input.
+
+## Poster Generator (Phase 9)
+
+**Status: implemented, tested end-to-end.** "Market This Property" now
+also renders a real poster image per language - the property's cover
+photo (or a plain gradient if none exists yet) with a price/BHK/location
+text overlay - not the text-only copy Phase 5 covered.
+
+### Why classic rendering, not a generative model
+
+Same reasoning as Phase 8's image enhancement: no image-generation AI
+credentials are available in this environment, and a generative poster
+could misrepresent the property (invent a view, change the room, alter
+what's actually there) - the same factuality principle governing AI text
+content. `IPosterRenderingService` composites a real photo with real
+property facts via classic image drawing (SixLabors.ImageSharp.Drawing) -
+every value on the poster comes from `PropertyContentContext`, the same
+factuality-enforcing context type `IAiContentService` uses. A future phase
+could add a generative provider behind the same interface once that
+tradeoff is explicitly wanted; not attempted here.
+
+### Rendering `IPosterRenderingService` / `PosterRenderingService`
+(`backend/RealEstateAI.Infrastructure/Images/PosterRenderingService.cs`)
+
+A 1080x1350 (4:5, Instagram-portrait-friendly) JPEG: the property's cover
+photo - preferring the Phase 8 enhanced version, same "prefer processed"
+rule as everywhere else it's used - resized/cropped to fill the frame, a
+bottom gradient overlay for text legibility, an orange transaction badge
+("For Sale"/"For Rent"/"For Lease", localized), and a text block
+(BHK + property type, price, locality/city + area). A property with no
+photo uploaded yet still gets a real, complete poster - a rendered
+gradient background, never a fake placeholder photo or a failure just for
+lacking one.
+
+Every Gujarati/Hindi phrase on the poster (property type, transaction
+verb, area unit) comes from `PropertyPhrases` - the exact same per-language
+vocabulary `MockAiContentService` uses for its templated text - not a
+second, divergent translation source. Price uses `IndianCurrencyFormatter`
+unchanged in every language (₹95 Lakh stays Latin-script/digits, matching
+how "BHK" itself stays untranslated even inside Gujarati/Hindi sentences
+elsewhere in the product - see the Mock provider's own example output
+above).
+
+**Font rendering - a real environment constraint, checked before
+building on it, not assumed.** This VPS has no system fonts with
+Gujarati/Devanagari glyphs (`fc-list` found none - not even `fc-list`
+itself was installed). Three Noto fonts (Latin, Gujarati, Devanagari - SIL
+Open Font License, free to embed commercially) are bundled in
+`Infrastructure/Assets/Fonts/` and copied to the build output, loaded once
+in `PosterRenderingService`'s static constructor. Verified empirically
+(not assumed) that `SixLabors.Fonts` can load and correctly shape these
+*variable* fonts (including Devanagari conjunct ligatures) before adopting
+this approach - see the git history's font-rendering experiment.
+
+**Library licensing note**, same reasoning as Phase 8: `SixLabors.
+ImageSharp.Drawing` and `SixLabors.Fonts` are pinned to **1.0.0** - not a
+later 2.x/3.x release, which depend on ImageSharp core 3.x+ (the
+split-licensed line); 1.0.0 is the newest release of each still compatible
+with the Apache-2.0-licensed ImageSharp core 2.1.13 this project already
+depends on.
+
+### Orchestration - folded into the existing content pipeline, not a
+parallel one
+
+`Poster` was added to `MarketingAssetType` and to
+`PropertyMarketingContentService`'s existing `PerLanguageAssetTypes` list -
+it's just a 9th per-language asset type now, generated/regenerated/listed/
+deleted through the exact same `MarketingAsset` rows and
+`/api/properties/{id}/content/*` / `/api/content/{id}` endpoints as every
+other asset type, with `FileUrl` populated instead of `TextContent`
+(`FileUrl` existed as an unused placeholder field since Phase 5, same
+pattern as `ProcessedUrl` before Phase 8). This means "Market This
+Property" now produces **28 assets per property** (9 types × 3 languages +
+1 English-only calendar), up from Phase 7's 25 - and required no new API
+endpoints, no `MarketingJobWorker` changes, and no separate orchestration
+service: it rides along inside the same per-language
+`IPropertyMarketingContentService.GenerateAsync` call the worker's
+`GeneratingContent` step already makes.
+
+Posters don't call `IAiContentService` at all, so an AI provider outage
+has zero effect on them - verified by
+`ContentGenerationFailureTests.Generate_WhenAiProviderThrows_...`, which
+confirms every AI-text asset fails while the Poster for the same call
+still completes normally. For the same reason, no `AiGeneration` audit row
+is logged for a poster (that table is specifically the AI-provider cost/
+audit trail; a deterministic renderer has no provider or cost to track).
+
+### Failure handling
+
+One photo/poster failing never aborts the batch - the same "a failure
+generating one asset never aborts the batch" rule as everything else in
+this service. Failure messages are sanitized (a fixed generic string,
+never the raw exception) - stricter than the AI text path's `ex.Message`
+truncation above it, since image decode/render errors are more likely to
+leak internal detail (file paths, codec internals) than an AI provider's
+error text. Verified by
+`Generate_WithCorruptCoverPhoto_FailsOnlyThePosterWithASafeGenericMessage`.
 
 ## Cost tracking
 

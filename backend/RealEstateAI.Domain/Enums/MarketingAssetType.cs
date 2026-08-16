@@ -11,4 +11,11 @@ public enum MarketingAssetType
     Carousel = 6,
     ReelScript = 7,
     ContentCalendar = 8,
+
+    /// <summary>
+    /// A rendered poster image (Phase 9) - unlike every type above, this
+    /// isn't AI-generated text; TextContent stays null and FileUrl carries
+    /// the rendered image instead. See docs/AI.md's "Poster Generator".
+    /// </summary>
+    Poster = 9,
 }

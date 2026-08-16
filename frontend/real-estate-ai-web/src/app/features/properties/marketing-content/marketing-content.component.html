@@ -92,6 +92,12 @@
 
             @if (asset.status === 'Failed') {
               <p class="text-sm text-red-600 mb-2">{{ asset.errorMessage ?? 'Generation failed.' }}</p>
+            } @else if (asset.assetType === 'Poster') {
+              @if (asset.fileUrl) {
+                <a [href]="asset.fileUrl" target="_blank" rel="noopener">
+                  <img [src]="asset.fileUrl" alt="" class="w-full rounded-lg border border-slate-200" />
+                </a>
+              }
             } @else if (asset.assetType === 'Carousel') {
               <ol class="text-sm text-slate-700 space-y-1 list-decimal list-inside max-h-40 overflow-y-auto">
                 @for (item of asset.items; track item.sequenceNumber) {
@@ -103,14 +109,16 @@
             }
 
             <div class="flex items-center gap-3 mt-3">
-              <button
-                type="button"
-                (click)="copy(asset)"
-                [disabled]="asset.status !== 'Completed'"
-                class="text-xs font-medium text-slate-500 hover:text-slate-800 disabled:opacity-40"
-              >
-                {{ copiedAssetId() === asset.id ? uiLang.t('marketing.copied') : uiLang.t('marketing.copy') }}
-              </button>
+              @if (asset.assetType !== 'Poster') {
+                <button
+                  type="button"
+                  (click)="copy(asset)"
+                  [disabled]="asset.status !== 'Completed'"
+                  class="text-xs font-medium text-slate-500 hover:text-slate-800 disabled:opacity-40"
+                >
+                  {{ copiedAssetId() === asset.id ? uiLang.t('marketing.copied') : uiLang.t('marketing.copy') }}
+                </button>
+              }
               <button
                 type="button"
                 (click)="regenerate(asset)"
