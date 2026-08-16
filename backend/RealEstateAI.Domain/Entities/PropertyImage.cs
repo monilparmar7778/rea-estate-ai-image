@@ -12,6 +12,14 @@ public class PropertyImage : BaseEntity
     public Guid PropertyId { get; set; }
     public Property Property { get; set; } = null!;
 
+    /// <summary>
+    /// Provider-specific location (local relative path or S3 key) used to
+    /// delete the physical file later - kept separate from OriginalUrl since
+    /// the public URL shape can differ from (or change independent of) the
+    /// underlying storage key.
+    /// </summary>
+    public string StorageKey { get; set; } = string.Empty;
+
     public string OriginalUrl { get; set; } = string.Empty;
     public string? ThumbnailUrl { get; set; }
     public string? ProcessedUrl { get; set; }

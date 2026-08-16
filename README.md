@@ -23,7 +23,8 @@ check before relying on it.**
 | 1 | Solution structure, DbContext, User/Organization entities | ✅ Done |
 | 2 | Authentication (register/login/refresh/logout/me, JWT) | ✅ Done, tested end-to-end |
 | 3 | Property management (CRUD, org isolation, list/detail/create/edit UI) | ✅ Done, tested end-to-end |
-| 4+ | Image upload, AI content engine, marketing jobs, posters, carousel, brochure, reels, calendar, credits, billing, admin, analytics | 🚧 Not started |
+| 4 | Photo upload (local/S3 storage, validation, cover/reorder/delete UI) | ✅ Done, tested end-to-end |
+| 5+ | AI content engine, marketing jobs, posters, carousel, brochure, reels, calendar, credits, billing, admin, analytics | 🚧 Not started |
 
 Everything marked ✅ has been built for real, compiled, and verified against
 a live Postgres database (not mocked out) — see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)

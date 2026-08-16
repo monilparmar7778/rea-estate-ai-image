@@ -23,6 +23,14 @@ export interface PropertySummary {
   coverImageUrl: string | null;
 }
 
+export interface PropertyImage {
+  id: string;
+  url: string;
+  thumbnailUrl: string | null;
+  displayOrder: number;
+  isCover: boolean;
+}
+
 export interface Property {
   id: string;
   title: string;
@@ -48,6 +56,7 @@ export interface Property {
   possessionDate: string | null;
   status: PropertyStatus;
   amenities: string[];
+  images: PropertyImage[];
   createdAt: string;
   updatedAt: string;
 }

@@ -58,6 +58,64 @@
         </div>
       </div>
 
+      <!-- Photos -->
+      <div class="mt-6 bg-white border border-slate-200 rounded-xl p-6">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-sm font-semibold text-slate-500 uppercase tracking-wide">
+            Photos ({{ p.images.length }} / {{ maxPhotos }})
+          </h3>
+        </div>
+
+        <label
+          (drop)="onDrop($event)"
+          (dragover)="onDragOver($event)"
+          (dragleave)="onDragLeave()"
+          [class.border-brand-500]="dragOver()"
+          [class.bg-brand-50]="dragOver()"
+          class="block border-2 border-dashed border-slate-300 rounded-xl p-8 text-center cursor-pointer transition"
+        >
+          <input type="file" accept="image/jpeg,image/png,image/webp" multiple class="hidden" (change)="onFileInputChange($event)" />
+          <p class="text-slate-500 text-sm">
+            @if (uploading()) {
+              Uploading...
+            } @else {
+              Drag &amp; drop photos here, or tap to choose (JPG, PNG, WEBP)
+            }
+          </p>
+        </label>
+
+        @if (uploadError()) {
+          <p class="mt-2 text-sm text-red-600">{{ uploadError() }}</p>
+        }
+
+        @if (p.images.length > 0) {
+          <div class="mt-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            @for (image of p.images; track image.id; let i = $index) {
+              <div class="relative group rounded-lg overflow-hidden border border-slate-200 aspect-square bg-slate-100">
+                <img [src]="image.thumbnailUrl ?? image.url" [alt]="p.title" class="w-full h-full object-cover" />
+                @if (image.isCover) {
+                  <span class="absolute top-1.5 left-1.5 text-[10px] font-semibold bg-brand-600 text-white px-1.5 py-0.5 rounded">
+                    COVER
+                  </span>
+                }
+                <div class="absolute inset-x-0 bottom-0 bg-black/60 opacity-0 group-hover:opacity-100 transition flex items-center justify-center gap-1 p-1">
+                  <button type="button" (click)="moveImage(i, -1)" [disabled]="i === 0"
+                    class="text-white text-xs px-1.5 py-0.5 rounded hover:bg-white/20 disabled:opacity-40" title="Move left">&larr;</button>
+                  @if (!image.isCover) {
+                    <button type="button" (click)="setCoverImage(image.id)"
+                      class="text-white text-xs px-1.5 py-0.5 rounded hover:bg-white/20" title="Set as cover">Cover</button>
+                  }
+                  <button type="button" (click)="deleteImage(image.id)"
+                    class="text-white text-xs px-1.5 py-0.5 rounded hover:bg-red-500/60" title="Delete">Delete</button>
+                  <button type="button" (click)="moveImage(i, 1)" [disabled]="i === p.images.length - 1"
+                    class="text-white text-xs px-1.5 py-0.5 rounded hover:bg-white/20 disabled:opacity-40" title="Move right">&rarr;</button>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+
       <div class="mt-6 bg-white border border-slate-200 rounded-xl p-6">
         <h3 class="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-4">Details</h3>
         <dl class="grid grid-cols-2 sm:grid-cols-3 gap-y-4 text-sm">

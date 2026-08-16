@@ -42,8 +42,13 @@ critical multi-tenancy test named in the product spec:
 Organization B, then asserts Organization A gets `404` on `GET`, `PUT`, and
 `DELETE` against it, and that B's property is left untouched afterward.
 
+- **File upload validation:** every property photo upload is checked
+  against its real magic bytes (not the client-claimed content type),
+  size-limited, and count-limited server-side; storage paths are always
+  server-generated, never derived from the client's filename. See
+  [STORAGE.md](STORAGE.md).
+
 ## Planned / not yet implemented
 
-- Rate limiting, security headers (HSTS, CSP, etc.), file upload validation
-  (MIME/signature/size), audit logging — all designed into the phase plan
-  but not yet coded.
+- Rate limiting, security headers (HSTS, CSP, etc.), audit logging — all
+  designed into the phase plan but not yet coded.

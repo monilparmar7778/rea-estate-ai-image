@@ -1,9 +1,13 @@
 import { Component, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
 import { PropertyService } from '../../../core/services/property.service';
 import { Property } from '../../../core/models/property.models';
 import { formatIndianCurrency } from '../../../core/utils/indian-currency';
+
+const MAX_PHOTOS = 30;
+const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 @Component({
   selector: 'app-property-detail',
@@ -20,12 +24,22 @@ export class PropertyDetailComponent {
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly deleting = signal(false);
+  readonly uploading = signal(false);
+  readonly uploadError = signal<string | null>(null);
+  readonly dragOver = signal(false);
 
   protected readonly formatIndianCurrency = formatIndianCurrency;
+  protected readonly maxPhotos = MAX_PHOTOS;
+
+  private propertyId!: string;
 
   constructor() {
-    const id = this.route.snapshot.paramMap.get('id')!;
-    this.propertyService.getById(id).subscribe({
+    this.propertyId = this.route.snapshot.paramMap.get('id')!;
+    this.loadProperty();
+  }
+
+  private loadProperty() {
+    this.propertyService.getById(this.propertyId).subscribe({
       next: (property) => {
         this.property.set(property);
         this.loading.set(false);
@@ -49,6 +63,98 @@ export class PropertyDetailComponent {
         this.deleting.set(false);
         this.error.set('Unable to delete this property.');
       },
+    });
+  }
+
+  onFileInputChange(event: Event) {
+    const input = event.target as HTMLInputElement;
+    if (input.files) {
+      this.uploadFiles(Array.from(input.files));
+      input.value = '';
+    }
+  }
+
+  onDrop(event: DragEvent) {
+    event.preventDefault();
+    this.dragOver.set(false);
+    if (event.dataTransfer?.files) {
+      this.uploadFiles(Array.from(event.dataTransfer.files));
+    }
+  }
+
+  onDragOver(event: DragEvent) {
+    event.preventDefault();
+    this.dragOver.set(true);
+  }
+
+  onDragLeave() {
+    this.dragOver.set(false);
+  }
+
+  private uploadFiles(files: File[]) {
+    const property = this.property();
+    if (!property) return;
+
+    const remainingSlots = this.maxPhotos - property.images.length;
+    if (remainingSlots <= 0) {
+      this.uploadError.set(`This property already has the maximum of ${this.maxPhotos} photos.`);
+      return;
+    }
+
+    const candidates = files.slice(0, remainingSlots);
+    const rejected = files.filter((f) => !ALLOWED_TYPES.includes(f.type));
+    const toUpload = candidates.filter((f) => ALLOWED_TYPES.includes(f.type));
+
+    this.uploadError.set(
+      rejected.length > 0 ? `${rejected.length} file(s) skipped - only JPG, PNG, and WEBP are supported.` : null,
+    );
+
+    if (toUpload.length === 0) return;
+
+    this.uploading.set(true);
+    this.uploadSequentially(toUpload, 0);
+  }
+
+  private uploadSequentially(files: File[], index: number) {
+    if (index >= files.length) {
+      this.uploading.set(false);
+      this.loadProperty();
+      return;
+    }
+
+    this.propertyService.uploadImage(this.propertyId, files[index]).subscribe({
+      next: () => this.uploadSequentially(files, index + 1),
+      error: (err: HttpErrorResponse) => {
+        this.uploadError.set(err.error?.error ?? `Failed to upload "${files[index].name}".`);
+        this.uploadSequentially(files, index + 1);
+      },
+    });
+  }
+
+  setCoverImage(imageId: string) {
+    this.propertyService.setCoverImage(this.propertyId, imageId).subscribe({
+      next: () => this.loadProperty(),
+    });
+  }
+
+  deleteImage(imageId: string) {
+    this.propertyService.deleteImage(this.propertyId, imageId).subscribe({
+      next: () => this.loadProperty(),
+    });
+  }
+
+  moveImage(index: number, direction: -1 | 1) {
+    const property = this.property();
+    if (!property) return;
+
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= property.images.length) return;
+
+    const reordered = [...property.images];
+    [reordered[index], reordered[targetIndex]] = [reordered[targetIndex], reordered[index]];
+
+    this.propertyService.reorderImages(this.propertyId, reordered.map((i) => i.id)).subscribe({
+      next: () => this.loadProperty(),
     });
   }
 }

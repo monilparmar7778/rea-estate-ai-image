@@ -7,7 +7,9 @@ using RealEstateAI.Application;
 using RealEstateAI.Infrastructure;
 using RealEstateAI.Infrastructure.Persistence;
 using RealEstateAI.Infrastructure.Services;
+using RealEstateAI.Infrastructure.Storage;
 using Serilog;
+using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -107,6 +109,24 @@ app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseSerilogRequestLogging();
 
 app.UseHttpsRedirection();
+
+// Serve locally-stored property photos back out at /uploads. Only relevant
+// when Storage:Provider=Local (the dev default) - S3-backed uploads are
+// served directly from S3's own URL instead.
+var storageSettings = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<StorageSettings>>().Value;
+if (string.Equals(storageSettings.Provider, "Local", StringComparison.OrdinalIgnoreCase))
+{
+    var localBasePath = Path.IsPathRooted(storageSettings.LocalBasePath)
+        ? storageSettings.LocalBasePath
+        : Path.Combine(app.Environment.ContentRootPath, storageSettings.LocalBasePath);
+    Directory.CreateDirectory(localBasePath);
+
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(localBasePath),
+        RequestPath = "/uploads",
+    });
+}
 
 app.UseCors("Frontend");
 

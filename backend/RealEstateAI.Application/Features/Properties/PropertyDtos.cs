@@ -43,6 +43,7 @@ public record PropertyDto(
     DateTime? PossessionDate,
     PropertyStatus Status,
     IReadOnlyList<string> Amenities,
+    IReadOnlyList<PropertyImageDto> Images,
     DateTime CreatedAt,
     DateTime UpdatedAt);
 

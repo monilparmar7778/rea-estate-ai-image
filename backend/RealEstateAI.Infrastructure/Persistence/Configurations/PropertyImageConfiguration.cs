@@ -10,6 +10,7 @@ public class PropertyImageConfiguration : IEntityTypeConfiguration<PropertyImage
     {
         builder.ToTable("PropertyImages");
         builder.HasKey(x => x.Id);
+        builder.Property(x => x.StorageKey).IsRequired().HasMaxLength(1000);
         builder.Property(x => x.OriginalUrl).IsRequired().HasMaxLength(1000);
         builder.Property(x => x.ThumbnailUrl).HasMaxLength(1000);
         builder.Property(x => x.ProcessedUrl).HasMaxLength(1000);

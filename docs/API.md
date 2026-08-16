@@ -34,6 +34,18 @@ Enums (`propertyType`, `transactionType`, `areaUnit`, `furnishing`,
 `status`) are serialized as their string names (e.g. `"Apartment"`), not
 raw integers — see `Program.cs`'s `JsonStringEnumConverter` registration.
 
+### Property Images (`/api/properties/{propertyId}/images`)
+
+Same auth/org-scoping rules as Properties. See [STORAGE.md](STORAGE.md) for
+validation rules (file type, size, count limits).
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/properties/{propertyId}/images` | Upload one photo (`multipart/form-data`, field name `file`). First upload becomes the cover automatically. |
+| DELETE | `/properties/{propertyId}/images/{imageId}` | Delete a photo. If it was the cover, the next photo by display order is promoted. |
+| PUT | `/properties/{propertyId}/images/{imageId}/cover` | Set this photo as the cover (unsets any other). |
+| PUT | `/properties/{propertyId}/images/reorder` | Body: JSON array of every image ID for the property, in the desired order. |
+
 ### System
 
 | Method | Path | Description |
@@ -53,7 +65,6 @@ stack trace.
 
 ## Planned endpoints (not yet implemented)
 
-`/api/properties/{id}/images` (upload/reorder/set-cover),
 `/api/properties/{id}/marketing/generate` (+ SignalR `MarketingJobHub` for
 progress), public `/property/{slug}`, admin routes, billing/credits routes.
-See the product spec's Phase 4+ for the full intended surface.
+See the product spec's Phase 5+ for the full intended surface.

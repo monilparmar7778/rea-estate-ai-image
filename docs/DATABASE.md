@@ -13,7 +13,7 @@ PostgreSQL via EF Core Code-First migrations
 | `RefreshTokens` | Rotatable JWT refresh tokens | `Token` (unique), `UserId`, `ExpiresAt`, `RevokedAt`, `ReplacedByToken` |
 | `Properties` | A listing | `OrganizationId` (indexed), `Slug` (unique), `Status` (indexed), `CreatedAt` (indexed) |
 | `PropertyAmenities` | Free-text amenities per property | `PropertyId` (indexed), `Name` |
-| `PropertyImages` | Uploaded photos (schema only - upload service not yet built) | `PropertyId` (indexed), `OriginalUrl`, `IsCover` |
+| `PropertyImages` | Uploaded photos | `PropertyId` (indexed), `StorageKey`, `OriginalUrl`, `IsCover` |
 
 All primary keys are `uuid` (GUID), generated client-side
 (`Guid.NewGuid()` in `BaseEntity`). `AuditableEntity` adds `CreatedAt` /

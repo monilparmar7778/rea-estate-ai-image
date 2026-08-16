@@ -25,7 +25,6 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("RealEstateAI.Domain.Entities.Organization", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CreatedAt")
@@ -55,7 +54,6 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("RealEstateAI.Domain.Entities.OrganizationMember", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CreatedAt")
@@ -85,7 +83,6 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("RealEstateAI.Domain.Entities.Property", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<string>("Address")
@@ -200,7 +197,6 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("RealEstateAI.Domain.Entities.PropertyAmenity", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<string>("Name")
@@ -221,7 +217,6 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("RealEstateAI.Domain.Entities.PropertyImage", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CreatedAt")
@@ -245,6 +240,11 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("PropertyId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<string>("ThumbnailUrl")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
@@ -259,7 +259,6 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("RealEstateAI.Domain.Entities.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CreatedAt")
@@ -295,7 +294,6 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("RealEstateAI.Domain.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CreatedAt")

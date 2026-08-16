@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiService } from './api.service';
-import { PagedResult, Property, PropertySummary, UpsertPropertyRequest } from '../models/property.models';
+import { PagedResult, Property, PropertyImage, PropertySummary, UpsertPropertyRequest } from '../models/property.models';
 
 @Injectable({ providedIn: 'root' })
 export class PropertyService {
@@ -24,5 +24,23 @@ export class PropertyService {
 
   delete(id: string) {
     return this.api.delete<void>(`/properties/${id}`);
+  }
+
+  uploadImage(propertyId: string, file: File) {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    return this.api.post<PropertyImage>(`/properties/${propertyId}/images`, formData);
+  }
+
+  deleteImage(propertyId: string, imageId: string) {
+    return this.api.delete<void>(`/properties/${propertyId}/images/${imageId}`);
+  }
+
+  setCoverImage(propertyId: string, imageId: string) {
+    return this.api.put<void>(`/properties/${propertyId}/images/${imageId}/cover`, null);
+  }
+
+  reorderImages(propertyId: string, orderedImageIds: string[]) {
+    return this.api.put<void>(`/properties/${propertyId}/images/reorder`, orderedImageIds);
   }
 }

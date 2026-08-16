@@ -1,25 +1,54 @@
 # File Storage
 
-**Status: not yet implemented.**
+**Status: implemented (Local provider), tested end-to-end.** S3 provider
+is implemented for real (not a mock) but unexercised - no AWS account is
+available in this dev environment.
 
-## Planned design
+## Design
 
-`IFileStorageService` abstraction with two implementations, selected via
-`Storage:Provider` config (`Local` | `S3`):
+`IFileStorageService` (`SaveAsync`, `DeleteAsync`) with two implementations,
+selected via `Storage:Provider` config (`Local` | `S3`):
 
-- `LocalFileStorageService` — dev default, writes under
-  `Storage:LocalBasePath` (`storage/` by default, gitignored).
-- `S3FileStorageService` — production, backed by AWS S3
-  (`AWS_S3_BUCKET`, `AWS_S3_REGION`, credentials via environment/IAM role,
-  never hardcoded).
+- `LocalFileStorageService` — dev default. Writes under
+  `Storage:LocalBasePath` (`storage/` by default, gitignored), organized
+  `{yyyy}/{MM}/{random-guid}.{ext}`. Served back out by `app.UseStaticFiles`
+  mapped at `/uploads` (see `Program.cs`), only when `Storage:Provider=Local`.
+- `S3FileStorageService` — production. Requires `Storage:S3Bucket` /
+  `Storage:S3Region` and AWS credentials resolved via the default credential
+  chain (environment variables, IAM role, etc.) — never hardcoded.
 
-## Upload safety rules (planned, non-negotiable)
+`PropertyImageService` (Infrastructure) is the layer above both providers
+that actually handles uploads: it validates, then calls whichever provider
+is registered, then writes the `PropertyImage` row. Application code never
+talks to `IFileStorageService` directly.
 
-- Validate MIME type, file extension, and file signature (magic bytes) —
-  never trust the client-supplied content-type alone.
-- Enforce a configurable max file size and reasonable image dimension
-  bounds.
-- Generate a random/opaque storage filename server-side; **never** use the
-  client-supplied original filename as (or part of) the storage path, to
-  prevent path traversal and collisions.
-- 5–30 photos per `Property`, JPG/JPEG/PNG/WEBP only.
+## Upload safety rules (implemented)
+
+- **Real content validation, not just the header.** `FileSignatureValidator`
+  checks the actual file bytes (JPEG/PNG/WEBP magic numbers) — a client
+  claiming `Content-Type: image/jpeg` for a text file is rejected regardless
+  of what it claims. Covered by
+  `PropertyImagesControllerTests.Upload_WithNonImageContent_IsRejectedRegardlessOfClaimedContentType`.
+- **Size limit:** `Storage:MaxFileSizeBytes` (10 MB default), checked both
+  against the declared `Content-Length` and the actual bytes read.
+- **Count limit:** `Storage:MaxImagesPerProperty` (30 default, per the
+  product spec's 5–30 range) — enforced server-side, not just in the UI.
+- **No client-controlled storage paths.** The stored filename is always a
+  server-generated GUID; the extension comes from the *detected* content
+  type (post signature-check), never the client's claimed one or the
+  original filename — eliminates path traversal via a crafted filename.
+- **Organization isolation carries over from Property.** Every image
+  operation resolves through a property lookup scoped to the caller's
+  `OrganizationId` first (`PropertyImageService.FindOwnedImageAsync` /
+  the upload path's own scoped query) — verified by
+  `CrossOrganizationImageAccess_IsAlwaysRejected`.
+- **Cover photo invariant:** the first uploaded image is automatically the
+  cover; deleting the cover photo promotes the next one by display order so
+  a property with images never ends up without a cover.
+
+## Not yet implemented
+
+- Thumbnail generation (`PropertyImage.ThumbnailUrl` is always `null` today
+  — the field exists for when Phase 8's image processing lands).
+  `ProcessedUrl` similarly waits on the AI enhancement pipeline.
+- Image dimension validation (only MIME/signature/size are checked today).
