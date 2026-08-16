@@ -1,0 +1,49 @@
+<div class="min-h-screen flex items-center justify-center bg-slate-50 px-4">
+  <div class="w-full max-w-md">
+    <div class="text-center mb-8">
+      <h1 class="text-3xl font-bold text-slate-900">RealEstateAI</h1>
+      <p class="mt-2 text-slate-500">Market every property like a professional.</p>
+    </div>
+
+    <div class="bg-white shadow-sm border border-slate-200 rounded-xl p-8">
+      <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-5">
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Email</label>
+          <input
+            type="email"
+            formControlName="email"
+            placeholder="you@agency.com"
+            class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+          />
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Password</label>
+          <input
+            type="password"
+            formControlName="password"
+            placeholder="••••••••"
+            class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+          />
+        </div>
+
+        @if (errorMessage()) {
+          <p class="text-sm text-red-600">{{ errorMessage() }}</p>
+        }
+
+        <button
+          type="submit"
+          [disabled]="loading()"
+          class="w-full bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white font-semibold py-2.5 rounded-lg transition"
+        >
+          {{ loading() ? 'Signing in...' : 'Sign In' }}
+        </button>
+      </form>
+    </div>
+
+    <p class="text-center text-sm text-slate-500 mt-6">
+      New to RealEstateAI?
+      <a routerLink="/register" class="text-brand-600 font-medium hover:underline">Create your workspace</a>
+    </p>
+  </div>
+</div>
