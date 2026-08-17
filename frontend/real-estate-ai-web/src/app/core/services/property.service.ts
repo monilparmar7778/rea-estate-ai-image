@@ -55,4 +55,9 @@ export class PropertyService {
   enhanceImage(propertyId: string, imageId: string) {
     return this.api.post<PropertyImage>(`/properties/${propertyId}/images/${imageId}/enhance`, null);
   }
+
+  /** Phase 19: the controlled download of a real photo - see ContentService.download's remarks. */
+  downloadImage(propertyId: string, imageId: string) {
+    return this.api.getBlob(`/properties/${propertyId}/images/${imageId}/download`);
+  }
 }

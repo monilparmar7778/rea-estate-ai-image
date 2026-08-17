@@ -171,4 +171,18 @@ describe('PropertyDetailComponent (Phase 8 - image enhancement)', () => {
 
     expect(component.property()!.isPublished).toBe(false);
   });
+
+  it('Phase 19: downloadImage() fetches the real photo through the authenticated download endpoint as a blob', () => {
+    createAndFlush([makeImage({ id: 'img-1' })]);
+
+    component.downloadImage('img-1');
+    const req = httpMock.expectOne(`${PROPERTY_URL}/images/img-1/download`);
+    expect(req.request.responseType).toBe('blob');
+
+    req.flush(new Blob(['fake photo bytes'], { type: 'image/jpeg' }), {
+      headers: { 'Content-Disposition': 'attachment; filename="listing-photo-1.jpg"' },
+    });
+
+    expect(component.downloadingImageId()).toBeNull();
+  });
 });

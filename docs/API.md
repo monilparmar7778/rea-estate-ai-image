@@ -50,6 +50,7 @@ validation rules (file type, size, count limits).
 | PUT | `/properties/{propertyId}/images/{imageId}/cover` | Set this photo as the cover (unsets any other). |
 | PUT | `/properties/{propertyId}/images/reorder` | Body: JSON array of every image ID for the property, in the desired order. |
 | POST | `/properties/{propertyId}/images/{imageId}/enhance` | Runs (or re-runs) photo auto-enhancement (Phase 8 - see [AI.md](AI.md)). Always `200` if the image exists - a failed enhancement attempt is still a successful API call, reflected in the returned `enhancementStatus`/`enhancementError`, same pattern as per-asset content generation failures. `404` only if the image doesn't exist/isn't owned by the caller. |
+| GET | `/properties/{propertyId}/images/{imageId}/download` | Phase 19: a real, authenticated download - `Content-Disposition: attachment` with a safe filename, real bytes. See [DOWNLOADS.md](DOWNLOADS.md). |
 
 A `PropertyImageDto` looks like:
 
@@ -87,6 +88,7 @@ the calendar is English-only.
 | GET | `/content/{id}` | A single asset by ID. |
 | POST | `/content/{id}/regenerate` | Re-runs generation for just this one asset, in place (same ID). |
 | DELETE | `/content/{id}` | Deletes a single asset. |
+| GET | `/content/{id}/download?sequence=` | Phase 19: a real, authenticated download - `Content-Disposition: attachment` with a safe filename, real bytes. `sequence` (optional, default `0`) picks a CarouselImages slide. `404` for a text-only asset type (nothing to download) or one that hasn't completed. See [DOWNLOADS.md](DOWNLOADS.md). |
 
 ### Marketing Jobs (`/api/properties/{propertyId}/marketing-jobs`, `/api/marketing-jobs/{id}`)
 

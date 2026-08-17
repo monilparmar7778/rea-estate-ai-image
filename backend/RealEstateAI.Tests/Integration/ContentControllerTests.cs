@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FluentAssertions;
@@ -484,5 +485,111 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
         // B's asset is untouched.
         var getAsB = await clientB.GetAsync($"/api/content/{assetB.Id}");
         getAsB.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    // --- Phase 19 ("Share / Download System") ---
+
+    [Fact]
+    public async Task Download_OnAPoster_ReturnsARealAttachmentWithASafeFilename_NotTheRawStorageKey()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
+        var genResponse = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/content/generate", new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var assets = await genResponse.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
+        var poster = assets!.Single(a => a.AssetType == MarketingAssetType.Poster);
+
+        var response = await client.GetAsync($"/api/content/{poster.Id}/download");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("image/jpeg");
+        var fileName = response.Content.Headers.ContentDisposition!.FileNameStar ?? response.Content.Headers.ContentDisposition!.FileName;
+        fileName.Should().NotBeNullOrEmpty();
+        fileName.Should().Contain("poster");
+        fileName.Should().NotContain("/"); // never a raw storage path
+        fileName.Should().NotContain("\\");
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        bytes.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public async Task Download_OnACarouselSlide_UsesTheSequenceQueryParameter_AndEachSlideDownloadsIndependently()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
+        var genResponse = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/content/generate", new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var assets = await genResponse.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
+        var carousel = assets!.Single(a => a.AssetType == MarketingAssetType.CarouselImages);
+
+        var firstSlide = await client.GetAsync($"/api/content/{carousel.Id}/download?sequence=0");
+        var thirdSlide = await client.GetAsync($"/api/content/{carousel.Id}/download?sequence=2");
+
+        firstSlide.StatusCode.Should().Be(HttpStatusCode.OK);
+        thirdSlide.StatusCode.Should().Be(HttpStatusCode.OK);
+        var firstName = firstSlide.Content.Headers.ContentDisposition!.FileNameStar ?? firstSlide.Content.Headers.ContentDisposition!.FileName;
+        var thirdName = thirdSlide.Content.Headers.ContentDisposition!.FileNameStar ?? thirdSlide.Content.Headers.ContentDisposition!.FileName;
+        firstName.Should().Contain("slide-1");
+        thirdName.Should().Contain("slide-3");
+        firstName.Should().NotBe(thirdName);
+    }
+
+    [Fact]
+    public async Task Download_OnABrochure_ReturnsARealPdfAttachment()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
+        var genResponse = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/content/generate", new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var assets = await genResponse.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
+        var brochure = assets!.Single(a => a.AssetType == MarketingAssetType.Brochure);
+
+        var response = await client.GetAsync($"/api/content/{brochure.Id}/download");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("application/pdf");
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        Encoding.ASCII.GetString(bytes, 0, 5).Should().Be("%PDF-");
+    }
+
+    [Fact]
+    public async Task Download_OnAReelVideo_ReturnsARealMp4Attachment()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
+        var genResponse = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/content/generate", new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var assets = await genResponse.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
+        var reel = assets!.Single(a => a.AssetType == MarketingAssetType.ReelVideo);
+
+        var response = await client.GetAsync($"/api/content/{reel.Id}/download");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("video/mp4");
+    }
+
+    [Fact]
+    public async Task Download_OnATextOnlyAsset_ReturnsANotFound_ThereIsNoFileToDownload()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
+        var genResponse = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/content/generate", new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var assets = await genResponse.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
+        var description = assets!.Single(a => a.AssetType == MarketingAssetType.Description);
+
+        var response = await client.GetAsync($"/api/content/{description.Id}/download");
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Download_CrossOrganization_IsAlwaysRejected()
+    {
+        var (clientA, _) = await RegisterAgencyWithPropertyAsync("Agency A");
+        var (clientB, propertyBId) = await RegisterAgencyWithPropertyAsync("Agency B");
+        var genResponse = await clientB.PostAsJsonAsync(
+            $"/api/properties/{propertyBId}/content/generate", new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var assets = await genResponse.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
+        var posterB = assets!.Single(a => a.AssetType == MarketingAssetType.Poster);
+
+        var response = await clientA.GetAsync($"/api/content/{posterB.Id}/download");
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 }

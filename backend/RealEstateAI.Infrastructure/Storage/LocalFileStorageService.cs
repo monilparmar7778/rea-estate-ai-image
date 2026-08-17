@@ -63,7 +63,7 @@ public class LocalFileStorageService : IFileStorageService
 
     public Task DeleteAsync(string storageKey, CancellationToken ct = default)
     {
-        var fullPath = Path.Combine(_rootedBasePath, storageKey);
+        var fullPath = ResolveContainedPath(storageKey);
         if (File.Exists(fullPath))
         {
             File.Delete(fullPath);
@@ -74,7 +74,7 @@ public class LocalFileStorageService : IFileStorageService
 
     public async Task<Stream> OpenReadAsync(string storageKey, CancellationToken ct = default)
     {
-        var fullPath = Path.Combine(_rootedBasePath, storageKey);
+        var fullPath = ResolveContainedPath(storageKey);
         var buffer = new MemoryStream();
         await using (var fileStream = File.OpenRead(fullPath))
         {
@@ -83,6 +83,32 @@ public class LocalFileStorageService : IFileStorageService
 
         buffer.Position = 0;
         return buffer;
+    }
+
+    /// <summary>
+    /// Phase 19 defense in depth: storageKey is always server-generated
+    /// (Guid.NewGuid()-based, in SaveAsync above) and never taken from
+    /// client input anywhere in this codebase today, so this can't
+    /// currently be reached with a hostile value - but every caller of
+    /// OpenReadAsync/DeleteAsync only ever has a storageKey because some
+    /// earlier, different code path chose to trust it, and that trust
+    /// chain is exactly the kind of assumption that breaks quietly when
+    /// new code is added later. Resolving to an absolute path and
+    /// asserting it's still contained within the storage root closes that
+    /// off at the one place it actually matters, rather than relying on
+    /// every future caller to remember why it's currently safe.
+    /// </summary>
+    private string ResolveContainedPath(string storageKey)
+    {
+        var fullPath = Path.GetFullPath(Path.Combine(_rootedBasePath, storageKey));
+        var rootedBase = Path.GetFullPath(_rootedBasePath);
+
+        if (!fullPath.StartsWith(rootedBase, StringComparison.Ordinal))
+        {
+            throw new UnauthorizedAccessException("Resolved storage path escapes the storage root.");
+        }
+
+        return fullPath;
     }
 
     private static string ExtensionFor(string contentType) => contentType switch

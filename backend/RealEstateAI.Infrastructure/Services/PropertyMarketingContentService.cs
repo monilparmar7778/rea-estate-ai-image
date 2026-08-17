@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using RealEstateAI.Application.Common;
 using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Common.Models;
 using RealEstateAI.Application.Features.Content;
@@ -229,6 +230,77 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         return Result<bool>.Success(true);
     }
 
+    public async Task<Result<DownloadFileResult>> GetDownloadAsync(Guid organizationId, Guid assetId, int? sequence, CancellationToken ct = default)
+    {
+        var asset = await _db.MarketingAssets
+            .Include(a => a.Items)
+            .Include(a => a.Property)
+            .FirstOrDefaultAsync(a => a.Id == assetId && a.OrganizationId == organizationId, ct);
+
+        if (asset is null)
+        {
+            return Result<DownloadFileResult>.Failure("Content asset not found.");
+        }
+
+        if (asset.Status != MarketingAssetStatus.Completed)
+        {
+            return Result<DownloadFileResult>.Failure("This asset hasn't finished generating yet.");
+        }
+
+        string storageKey;
+        switch (asset.AssetType)
+        {
+            case MarketingAssetType.CarouselImages:
+                var item = asset.Items.OrderBy(i => i.SequenceNumber).ElementAtOrDefault(sequence ?? 0);
+                if (item?.StorageKey is null)
+                {
+                    return Result<DownloadFileResult>.Failure("Slide not found.");
+                }
+                storageKey = item.StorageKey;
+                break;
+
+            case MarketingAssetType.Poster:
+            case MarketingAssetType.Brochure:
+            case MarketingAssetType.ReelVideo:
+                if (asset.FileStorageKey is null)
+                {
+                    return Result<DownloadFileResult>.Failure("This asset hasn't finished generating yet.");
+                }
+                storageKey = asset.FileStorageKey;
+                break;
+
+            default:
+                return Result<DownloadFileResult>.Failure("This asset type has no downloadable file.");
+        }
+
+        Stream content;
+        try
+        {
+            content = await _fileStorage.OpenReadAsync(storageKey, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Download failed reading storage key for MarketingAsset {AssetId}", asset.Id);
+            return Result<DownloadFileResult>.Failure("Unable to download this file right now. Please try again.");
+        }
+
+        var contentType = ContentTypeFromExtension(storageKey);
+        var labelSuffix = asset.AssetType == MarketingAssetType.CarouselImages ? $"-slide-{(sequence ?? 0) + 1}" : string.Empty;
+        var fileName = SafeFilenames.Build($"{asset.Property.Title}-{asset.AssetType}{labelSuffix}-{asset.Language}", Path.GetExtension(storageKey));
+
+        return Result<DownloadFileResult>.Success(new DownloadFileResult(content, contentType, fileName));
+    }
+
+    private static string ContentTypeFromExtension(string storageKey) => Path.GetExtension(storageKey).ToLowerInvariant() switch
+    {
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".png" => "image/png",
+        ".webp" => "image/webp",
+        ".pdf" => "application/pdf",
+        ".mp4" => "video/mp4",
+        _ => "application/octet-stream",
+    };
+
     private async Task<MarketingAsset> FindOrCreateAssetAsync(Property property, MarketingAssetType type, ContentLanguage language, CancellationToken ct)
     {
         var asset = await _db.MarketingAssets
@@ -396,6 +468,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             var stored = await _fileStorage.SaveAsync(contentStream, "poster", rendered.ContentType, ct);
 
             asset.FileUrl = stored.Url;
+            asset.FileStorageKey = stored.StorageKey;
             asset.ErrorMessage = null;
             asset.Status = MarketingAssetStatus.Completed;
 
@@ -450,7 +523,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             {
                 await using var contentStream = new MemoryStream(slides[i].Content);
                 var stored = await _fileStorage.SaveAsync(contentStream, $"carousel-slide-{i + 1}", slides[i].ContentType, ct);
-                asset.Items.Add(new ContentItem { SequenceNumber = i, Content = stored.Url });
+                asset.Items.Add(new ContentItem { SequenceNumber = i, Content = stored.Url, StorageKey = stored.StorageKey });
             }
 
             asset.ErrorMessage = null;
@@ -524,6 +597,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             var stored = await _fileStorage.SaveAsync(contentStream, "brochure", "application/pdf", ct);
 
             asset.FileUrl = stored.Url;
+            asset.FileStorageKey = stored.StorageKey;
             asset.ErrorMessage = null;
             asset.Status = MarketingAssetStatus.Completed;
 
@@ -575,6 +649,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             var stored = await _fileStorage.SaveAsync(contentStream, "reel", rendered.ContentType, ct);
 
             asset.FileUrl = stored.Url;
+            asset.FileStorageKey = stored.StorageKey;
             asset.ErrorMessage = null;
             asset.Status = MarketingAssetStatus.Completed;
 

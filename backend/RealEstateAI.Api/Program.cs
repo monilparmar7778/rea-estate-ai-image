@@ -114,7 +114,13 @@ builder.Services.AddCors(options =>
         policy.WithOrigins(origins)
             .AllowAnyHeader()
             .AllowAnyMethod()
-            .AllowCredentials();
+            .AllowCredentials()
+            // Phase 19: without this, the browser's CORS same-origin policy
+            // hides Content-Disposition from JS on a cross-origin request
+            // (frontend/backend run on different ports in dev) - the
+            // download endpoints' real, server-chosen filename would
+            // silently never reach the frontend's trigger-download logic.
+            .WithExposedHeaders("Content-Disposition");
     });
 });
 

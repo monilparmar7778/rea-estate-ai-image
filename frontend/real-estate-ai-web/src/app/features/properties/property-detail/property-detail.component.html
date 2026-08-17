@@ -123,6 +123,8 @@
                       {{ image.enhancementStatus === 'Failed' ? lang.t('detail.enhanceRetry') : lang.t('detail.enhance') }}
                     </button>
                   }
+                  <button type="button" (click)="downloadImage(image.id)" [disabled]="downloadingImageId() === image.id"
+                    class="text-white text-xs px-1.5 py-0.5 rounded hover:bg-white/20 disabled:opacity-40" title="Download">⬇️</button>
                   <button type="button" (click)="deleteImage(image.id)"
                     class="text-white text-xs px-1.5 py-0.5 rounded hover:bg-red-500/60" title="Delete">Delete</button>
                   <button type="button" (click)="moveImage(i, 1)" [disabled]="i === p.images.length - 1"

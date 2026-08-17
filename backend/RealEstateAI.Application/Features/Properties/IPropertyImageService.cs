@@ -45,4 +45,7 @@ public interface IPropertyImageService
     /// failure - photos are optional.
     /// </summary>
     Task<Result<int>> EnhancePropertyImagesAsync(Guid organizationId, Guid propertyId, CancellationToken ct = default);
+
+    /// <summary>Phase 19: streams the best-available (enhanced, if completed) version of the photo back with a safe filename and its real content type - never the raw storage key/path.</summary>
+    Task<Result<DownloadFileResult>> GetDownloadAsync(Guid organizationId, Guid propertyId, Guid imageId, CancellationToken ct = default);
 }

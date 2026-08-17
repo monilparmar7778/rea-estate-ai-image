@@ -94,32 +94,36 @@
               <p class="text-sm text-red-600 mb-2">{{ asset.errorMessage ?? 'Generation failed.' }}</p>
             } @else if (asset.assetType === 'Poster') {
               @if (asset.fileUrl) {
-                <a [href]="asset.fileUrl" target="_blank" rel="noopener">
-                  <img [src]="asset.fileUrl" alt="" class="w-full rounded-lg border border-slate-200" />
-                </a>
+                <img [src]="asset.fileUrl" alt="" class="w-full rounded-lg border border-slate-200" />
+                <button type="button" (click)="download(asset)" [disabled]="downloadingAssetId() === asset.id"
+                  class="mt-2 inline-flex items-center gap-2 text-sm font-medium text-brand-600 hover:underline disabled:opacity-40">
+                  ⬇️ {{ downloadingAssetId() === asset.id ? uiLang.t('marketing.downloading') : uiLang.t('marketing.download') }}
+                </button>
               }
             } @else if (asset.assetType === 'CarouselImages') {
               <div class="flex gap-2 overflow-x-auto pb-1">
                 @for (item of asset.items; track item.sequenceNumber) {
-                  <a [href]="item.content" target="_blank" rel="noopener" class="shrink-0">
+                  <button type="button" (click)="download(asset, item.sequenceNumber)"
+                    [disabled]="downloadingAssetId() === asset.id + ':' + item.sequenceNumber"
+                    class="shrink-0 relative disabled:opacity-40" [title]="uiLang.t('marketing.download')">
                     <img [src]="item.content" [alt]="'Slide ' + (item.sequenceNumber + 1)" class="h-32 w-32 object-cover rounded-lg border border-slate-200" />
-                  </a>
+                  </button>
                 }
               </div>
             } @else if (asset.assetType === 'Brochure') {
               @if (asset.fileUrl) {
-                <a [href]="asset.fileUrl" target="_blank" rel="noopener"
-                  class="inline-flex items-center gap-2 text-sm font-medium text-brand-600 hover:underline">
-                  📄 {{ uiLang.t('marketing.download') }}
-                </a>
+                <button type="button" (click)="download(asset)" [disabled]="downloadingAssetId() === asset.id"
+                  class="inline-flex items-center gap-2 text-sm font-medium text-brand-600 hover:underline disabled:opacity-40">
+                  📄 {{ downloadingAssetId() === asset.id ? uiLang.t('marketing.downloading') : uiLang.t('marketing.download') }}
+                </button>
               }
             } @else if (asset.assetType === 'ReelVideo') {
               @if (asset.fileUrl) {
                 <video [src]="asset.fileUrl" controls preload="metadata" class="w-full max-h-64 rounded-lg border border-slate-200 bg-black"></video>
-                <a [href]="asset.fileUrl" target="_blank" rel="noopener"
-                  class="mt-2 inline-flex items-center gap-2 text-sm font-medium text-brand-600 hover:underline">
-                  🎬 {{ uiLang.t('marketing.downloadVideo') }}
-                </a>
+                <button type="button" (click)="download(asset)" [disabled]="downloadingAssetId() === asset.id"
+                  class="mt-2 inline-flex items-center gap-2 text-sm font-medium text-brand-600 hover:underline disabled:opacity-40">
+                  🎬 {{ downloadingAssetId() === asset.id ? uiLang.t('marketing.downloading') : uiLang.t('marketing.downloadVideo') }}
+                </button>
               }
             } @else if (asset.assetType === 'Carousel') {
               <ol class="text-sm text-slate-700 space-y-1 list-decimal list-inside max-h-40 overflow-y-auto">

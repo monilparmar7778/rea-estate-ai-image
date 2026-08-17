@@ -26,5 +26,20 @@ public class MarketingAsset : AuditableEntity
     public string? FileUrl { get; set; }
     public string? ErrorMessage { get; set; }
 
+    /// <summary>
+    /// Phase 19: the underlying IFileStorageService storage key behind
+    /// FileUrl - only set for the single-file asset types (Poster,
+    /// Brochure, ReelVideo), never for text assets. Lets the download
+    /// endpoint (ContentController.Download) re-open the exact stored
+    /// bytes via IFileStorageService.OpenReadAsync and stream them back
+    /// with a safe filename and Content-Disposition: attachment, instead
+    /// of the client just following the public FileUrl directly (which
+    /// never forces a download, and is a plain GET with no filename
+    /// control). FileUrl itself is untouched and still works exactly as
+    /// before for inline viewing (e.g. the &lt;img&gt;/&lt;video&gt; tags
+    /// on the Marketing Kit page).
+    /// </summary>
+    public string? FileStorageKey { get; set; }
+
     public ICollection<ContentItem> Items { get; set; } = new List<ContentItem>();
 }

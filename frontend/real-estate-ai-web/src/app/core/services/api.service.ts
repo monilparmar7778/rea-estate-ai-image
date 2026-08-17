@@ -1,5 +1,6 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 /**
@@ -13,6 +14,17 @@ export class ApiService {
 
   get<T>(path: string, params?: Record<string, string | number | boolean>) {
     return this.http.get<T>(`${this.baseUrl}${path}`, { params });
+  }
+
+  /**
+   * Phase 19: fetches a controlled download endpoint as a real Blob, with
+   * the full HttpResponse (so callers can read the server's real
+   * Content-Disposition filename) - a plain <a href> can't be used here
+   * since it wouldn't carry the auth interceptor's Bearer token, and these
+   * download endpoints are authenticated/org-scoped.
+   */
+  getBlob(path: string, params?: Record<string, string | number | boolean>): Observable<HttpResponse<Blob>> {
+    return this.http.get(`${this.baseUrl}${path}`, { params, responseType: 'blob', observe: 'response' });
   }
 
   post<T>(path: string, body: unknown) {

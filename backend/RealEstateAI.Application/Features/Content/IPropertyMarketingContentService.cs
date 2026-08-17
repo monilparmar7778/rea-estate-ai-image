@@ -25,4 +25,14 @@ public interface IPropertyMarketingContentService
     Task<Result<MarketingAssetDto>> RegenerateAsync(Guid organizationId, Guid assetId, CancellationToken ct = default);
 
     Task<Result<bool>> DeleteAsync(Guid organizationId, Guid assetId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Phase 19: streams the asset's real file back with a safe filename
+    /// and its real content type - never the raw storage key/path. sequence
+    /// selects which slide for a CarouselImages asset (defaults to the
+    /// first slide when omitted); ignored for every other file-backed
+    /// type. Fails for a text-only asset type (nothing to download) or an
+    /// asset that hasn't completed successfully.
+    /// </summary>
+    Task<Result<DownloadFileResult>> GetDownloadAsync(Guid organizationId, Guid assetId, int? sequence, CancellationToken ct = default);
 }

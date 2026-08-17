@@ -15,5 +15,9 @@ public class ContentItem : BaseEntity
     public int SequenceNumber { get; set; }
     public string? Label { get; set; }
     public string Content { get; set; } = string.Empty;
+
+    /// <summary>Phase 19: the underlying storage key for a CarouselImages slide (Content holds its public URL) - see MarketingAsset.FileStorageKey's remarks. Null for every text-only ContentItem (Carousel captions, calendar days).</summary>
+    public string? StorageKey { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

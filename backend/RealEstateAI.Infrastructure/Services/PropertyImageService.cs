@@ -366,4 +366,33 @@ public class PropertyImageService : IPropertyImageService
             .Include(i => i.Property)
             .FirstOrDefaultAsync(i => i.Id == imageId && i.PropertyId == propertyId && i.Property.OrganizationId == organizationId, ct);
     }
+
+    public async Task<Result<DownloadFileResult>> GetDownloadAsync(Guid organizationId, Guid propertyId, Guid imageId, CancellationToken ct = default)
+    {
+        var image = await FindOwnedImageAsync(organizationId, propertyId, imageId, ct);
+        if (image is null)
+        {
+            return Result<DownloadFileResult>.Failure("Image not found.");
+        }
+
+        // Best-available preferred, same rule as everywhere else this
+        // choice is made (see PropertyImageDto.Url's remarks).
+        var storageKey = image.ProcessedStorageKey ?? image.StorageKey;
+
+        Stream content;
+        try
+        {
+            content = await _fileStorage.OpenReadAsync(storageKey, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Download failed reading storage key for PropertyImage {ImageId}", image.Id);
+            return Result<DownloadFileResult>.Failure("Unable to download this photo right now. Please try again.");
+        }
+
+        var contentType = ContentTypeFromStorageKey(storageKey);
+        var fileName = SafeFilenames.Build($"{image.Property.Title}-photo-{image.DisplayOrder + 1}", Path.GetExtension(storageKey));
+
+        return Result<DownloadFileResult>.Success(new DownloadFileResult(content, contentType, fileName));
+    }
 }

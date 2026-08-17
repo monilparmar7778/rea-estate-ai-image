@@ -205,7 +205,7 @@ describe('MarketingContentComponent', () => {
     expect(buttons).not.toContain('Copy');
   });
 
-  it('renders a Brochure asset as a real download link, not an image or text', () => {
+  it('renders a Brochure asset with a real download button, not an image or text', () => {
     const brochure: MarketingAsset = {
       id: 'brochure-1', propertyId: PROPERTY_ID, assetType: 'Brochure', language: 'English',
       status: 'Completed', textContent: null, fileUrl: 'https://example.test/brochure.pdf', errorMessage: null,
@@ -213,16 +213,16 @@ describe('MarketingContentComponent', () => {
     };
     flushInitialLoad([], [brochure]);
 
-    const link: HTMLAnchorElement | null = fixture.nativeElement.querySelector('a[href="https://example.test/brochure.pdf"]');
-    expect(link).not.toBeNull();
-    expect(link!.textContent).toContain('Download PDF');
-
+    // Phase 19: a real <button> that fetches through the authenticated
+    // download endpoint, not a plain <a href> to the raw storage URL
+    // (which wouldn't carry the auth token and never forces a save-as).
     const buttons: string[] = Array.from(fixture.nativeElement.querySelectorAll('button')).map((b: any) => b.textContent.trim());
+    expect(buttons.some((b) => b.includes('Download'))).toBeTrue();
     expect(buttons).not.toContain('Copy');
     expect(buttons.some((b) => b.includes('Regenerate'))).toBeTrue();
   });
 
-  it('renders a ReelVideo asset as a real <video> player with a download link', () => {
+  it('renders a ReelVideo asset as a real <video> player with a real download button', () => {
     const reel: MarketingAsset = {
       id: 'reel-1', propertyId: PROPERTY_ID, assetType: 'ReelVideo', language: 'English',
       status: 'Completed', textContent: null, fileUrl: 'https://example.test/reel.mp4', errorMessage: null,
@@ -234,12 +234,27 @@ describe('MarketingContentComponent', () => {
     expect(video).not.toBeNull();
     expect(video!.hasAttribute('controls')).toBeTrue();
 
-    const link: HTMLAnchorElement | null = fixture.nativeElement.querySelector('a[href="https://example.test/reel.mp4"]');
-    expect(link).not.toBeNull();
-    expect(link!.textContent).toContain('Download video');
-
     const buttons: string[] = Array.from(fixture.nativeElement.querySelectorAll('button')).map((b: any) => b.textContent.trim());
+    expect(buttons.some((b) => b.includes('Download video'))).toBeTrue();
     expect(buttons).not.toContain('Copy');
+  });
+
+  it('Phase 19: clicking a download button fetches through the authenticated endpoint and saves the server-chosen filename', () => {
+    const poster: MarketingAsset = {
+      id: 'poster-1', propertyId: PROPERTY_ID, assetType: 'Poster', language: 'English',
+      status: 'Completed', textContent: null, fileUrl: 'https://example.test/poster.jpg', errorMessage: null,
+      items: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    };
+    flushInitialLoad([], [poster]);
+
+    component.download(poster);
+    const req = httpMock.expectOne((r) => r.url.endsWith('/content/poster-1/download'));
+    expect(req.request.responseType).toBe('blob');
+
+    const blob = new Blob(['fake image bytes'], { type: 'image/jpeg' });
+    req.flush(blob, { headers: { 'Content-Disposition': 'attachment; filename="3-bhk-poster-english.jpg"' } });
+
+    expect(component.downloadingAssetId()).toBeNull();
   });
 
   it('sends forceRegenerate=true when "Regenerate all" is clicked, but false for the initial CTA', () => {

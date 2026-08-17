@@ -11,6 +11,7 @@ import {
   MarketingAssetType,
 } from '../../../core/models/content.models';
 import { MarketingJob } from '../../../core/models/marketing-job.models';
+import { triggerDownload } from '../../../core/utils/trigger-download';
 
 const LANGUAGES: ContentLanguage[] = ['English', 'Gujarati', 'Hindi'];
 
@@ -49,6 +50,7 @@ export class MarketingContentComponent implements OnInit {
   readonly copiedAssetId = signal<string | null>(null);
   readonly regeneratingAssetId = signal<string | null>(null);
   readonly sharedAssetId = signal<string | null>(null);
+  readonly downloadingAssetId = signal<string | null>(null);
 
   /** The most recent marketing job for this property, if any - drives the generation/progress UI. */
   readonly currentJob = signal<MarketingJob | null>(null);
@@ -227,6 +229,28 @@ export class MarketingContentComponent implements OnInit {
     navigator.clipboard.writeText(fallback).then(() => {
       this.sharedAssetId.set(asset.id);
       setTimeout(() => this.sharedAssetId.set(null), 2000);
+    });
+  }
+
+  /**
+   * Phase 19: the real controlled download - fetches the actual file
+   * bytes through the authenticated /content/{id}/download endpoint (a
+   * plain <a href> to asset.fileUrl only opens the file inline/in a new
+   * tab, it never forces a save-as, and carries no auth token) and saves
+   * it with the server's real, safe filename.
+   */
+  download(asset: MarketingAsset, sequence?: number) {
+    const key = sequence !== undefined ? `${asset.id}:${sequence}` : asset.id;
+    this.downloadingAssetId.set(key);
+    this.contentService.download(asset.id, sequence).subscribe({
+      next: (response) => {
+        triggerDownload(response, `${asset.assetType}-${asset.language}`);
+        this.downloadingAssetId.set(null);
+      },
+      error: () => {
+        this.downloadingAssetId.set(null);
+        this.error.set(this.uiLang.t('common.error'));
+      },
     });
   }
 

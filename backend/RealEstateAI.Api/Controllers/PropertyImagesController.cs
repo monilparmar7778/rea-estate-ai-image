@@ -87,6 +87,25 @@ public class PropertyImagesController : ControllerBase
         return result.Succeeded ? Ok(result.Value) : NotFound(new { error = result.Error });
     }
 
+    /// <summary>Phase 19: a controlled download of the best-available (enhanced, if completed) version of the photo - Content-Disposition: attachment with a safe filename, never the raw storage key/path.</summary>
+    [HttpGet("{imageId:guid}/download")]
+    public async Task<IActionResult> Download(Guid propertyId, Guid imageId, CancellationToken ct)
+    {
+        if (!TryGetOrganizationId(out var organizationId, out var forbidden))
+        {
+            return forbidden;
+        }
+
+        var result = await _imageService.GetDownloadAsync(organizationId, propertyId, imageId, ct);
+        if (!result.Succeeded)
+        {
+            return NotFound(new { error = result.Error });
+        }
+
+        var download = result.Value!;
+        return File(download.Content, download.ContentType, download.FileName);
+    }
+
     private bool TryGetOrganizationId(out Guid organizationId, out IActionResult forbiddenResult)
     {
         if (_currentUser.OrganizationId is { } id)

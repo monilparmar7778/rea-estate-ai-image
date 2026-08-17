@@ -22,4 +22,9 @@ export class ContentService {
   delete(assetId: string) {
     return this.api.delete<void>(`/content/${assetId}`);
   }
+
+  /** Phase 19: the controlled download - real bytes + a safe, server-chosen filename, via ApiService.getBlob (never a plain <a href>, which wouldn't carry the auth token these endpoints require). sequence selects a CarouselImages slide. */
+  download(assetId: string, sequence?: number) {
+    return this.api.getBlob(`/content/${assetId}/download`, sequence !== undefined ? { sequence } : undefined);
+  }
 }

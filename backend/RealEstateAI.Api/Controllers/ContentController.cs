@@ -103,6 +103,30 @@ public class ContentController : ControllerBase
         return result.Succeeded ? NoContent() : NotFound(new { error = result.Error });
     }
 
+    /// <summary>
+    /// Phase 19: a controlled download - the response always carries
+    /// Content-Disposition: attachment with a safe, server-generated
+    /// filename (never the raw storage key/path). sequence picks which
+    /// slide for a CarouselImages asset; ignored otherwise.
+    /// </summary>
+    [HttpGet("api/content/{id:guid}/download")]
+    public async Task<IActionResult> Download(Guid id, [FromQuery] int? sequence, CancellationToken ct)
+    {
+        if (!TryGetOrganizationId(out var organizationId, out var forbidden))
+        {
+            return forbidden;
+        }
+
+        var result = await _contentService.GetDownloadAsync(organizationId, id, sequence, ct);
+        if (!result.Succeeded)
+        {
+            return NotFound(new { error = result.Error });
+        }
+
+        var download = result.Value!;
+        return File(download.Content, download.ContentType, download.FileName);
+    }
+
     private bool TryGetOrganizationId(out Guid organizationId, out IActionResult forbiddenResult)
     {
         if (_currentUser.OrganizationId is { } id)

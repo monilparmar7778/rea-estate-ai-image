@@ -294,4 +294,47 @@ public class PropertyImagesControllerTests : IClassFixture<CustomWebApplicationF
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
+
+    // --- Phase 19 ("Share / Download System") ---
+
+    [Fact]
+    public async Task Download_ReturnsARealAttachmentWithASafeFilename_NotTheRawStorageKey()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Photo Agency");
+        var uploadResponse = await client.PostAsync($"/api/properties/{propertyId}/images", BuildUploadContent(ValidJpegBytes, "photo.jpg", "image/jpeg"));
+        var image = await uploadResponse.Content.ReadFromJsonAsync<PropertyImageDto>(JsonOptions);
+
+        var response = await client.GetAsync($"/api/properties/{propertyId}/images/{image!.Id}/download");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("image/jpeg");
+        var fileName = response.Content.Headers.ContentDisposition!.FileNameStar ?? response.Content.Headers.ContentDisposition!.FileName;
+        fileName.Should().NotBeNullOrEmpty();
+        fileName.Should().NotContain("/");
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        bytes.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public async Task Download_ForAMissingImage_ReturnsNotFound()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Photo Agency");
+
+        var response = await client.GetAsync($"/api/properties/{propertyId}/images/{Guid.NewGuid()}/download");
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Download_CrossOrganization_IsAlwaysRejected()
+    {
+        var (clientA, _) = await RegisterAgencyWithPropertyAsync("Agency A");
+        var (clientB, propertyBId) = await RegisterAgencyWithPropertyAsync("Agency B");
+        var uploadResponse = await clientB.PostAsync($"/api/properties/{propertyBId}/images", BuildUploadContent(ValidJpegBytes, "photo.jpg", "image/jpeg"));
+        var imageB = await uploadResponse.Content.ReadFromJsonAsync<PropertyImageDto>(JsonOptions);
+
+        var response = await clientA.GetAsync($"/api/properties/{propertyBId}/images/{imageB!.Id}/download");
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
 }

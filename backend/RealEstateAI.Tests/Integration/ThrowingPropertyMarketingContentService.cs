@@ -32,4 +32,7 @@ public class ThrowingPropertyMarketingContentService : IPropertyMarketingContent
 
     public Task<Result<bool>> DeleteAsync(Guid organizationId, Guid assetId, CancellationToken ct = default) =>
         throw new NotSupportedException("Not used by these tests.");
+
+    public Task<Result<DownloadFileResult>> GetDownloadAsync(Guid organizationId, Guid assetId, int? sequence, CancellationToken ct = default) =>
+        throw new NotSupportedException("Not used by these tests.");
 }

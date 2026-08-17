@@ -12,6 +12,7 @@ public class ContentItemConfiguration : IEntityTypeConfiguration<ContentItem>
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Label).HasMaxLength(100);
         builder.Property(x => x.Content).IsRequired().HasColumnType("text");
+        builder.Property(x => x.StorageKey).HasMaxLength(500);
 
         builder.HasOne(x => x.MarketingAsset)
             .WithMany(a => a.Items)

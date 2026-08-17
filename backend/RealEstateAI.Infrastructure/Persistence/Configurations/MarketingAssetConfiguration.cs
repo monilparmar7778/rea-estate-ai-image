@@ -17,6 +17,7 @@ public class MarketingAssetConfiguration : IEntityTypeConfiguration<MarketingAss
         builder.Property(x => x.TextContent).HasColumnType("text");
         builder.Property(x => x.FileUrl).HasMaxLength(1000);
         builder.Property(x => x.ErrorMessage).HasMaxLength(2000);
+        builder.Property(x => x.FileStorageKey).HasMaxLength(500);
 
         builder.HasOne(x => x.Property)
             .WithMany()

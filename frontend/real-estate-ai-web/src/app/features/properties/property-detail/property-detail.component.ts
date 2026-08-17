@@ -6,6 +6,7 @@ import { PropertyService } from '../../../core/services/property.service';
 import { Property } from '../../../core/models/property.models';
 import { formatIndianCurrency } from '../../../core/utils/indian-currency';
 import { formatFurnishing, formatPropertyStatus, formatPropertyType, formatTransactionType } from '../../../core/utils/property-labels';
+import { triggerDownload } from '../../../core/utils/trigger-download';
 import { LanguageService } from '../../../core/services/language.service';
 import { AppHeaderComponent } from '../../../shared/app-header/app-header.component';
 import { MarketingContentComponent } from '../marketing-content/marketing-content.component';
@@ -30,6 +31,7 @@ export class PropertyDetailComponent {
   readonly error = signal<string | null>(null);
   readonly deleting = signal(false);
   readonly publishing = signal(false);
+  readonly downloadingImageId = signal<string | null>(null);
   readonly uploading = signal(false);
   readonly uploadError = signal<string | null>(null);
   readonly dragOver = signal(false);
@@ -171,6 +173,18 @@ export class PropertyDetailComponent {
   deleteImage(imageId: string) {
     this.propertyService.deleteImage(this.propertyId, imageId).subscribe({
       next: () => this.loadProperty(),
+    });
+  }
+
+  /** Phase 19: the real controlled download - see MarketingContentComponent.download's remarks. */
+  downloadImage(imageId: string) {
+    this.downloadingImageId.set(imageId);
+    this.propertyService.downloadImage(this.propertyId, imageId).subscribe({
+      next: (response) => {
+        triggerDownload(response, 'photo.jpg');
+        this.downloadingImageId.set(null);
+      },
+      error: () => this.downloadingImageId.set(null),
     });
   }
 
