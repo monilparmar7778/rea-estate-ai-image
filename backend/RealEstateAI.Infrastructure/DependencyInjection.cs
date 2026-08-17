@@ -5,11 +5,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Features.Auth;
+using RealEstateAI.Application.Features.Billing;
 using RealEstateAI.Application.Features.Content;
 using RealEstateAI.Application.Features.Credits;
 using RealEstateAI.Application.Features.MarketingJobs;
 using RealEstateAI.Application.Features.Properties;
 using RealEstateAI.Infrastructure.Ai;
+using RealEstateAI.Infrastructure.Billing;
 using RealEstateAI.Infrastructure.Documents;
 using RealEstateAI.Infrastructure.Images;
 using RealEstateAI.Infrastructure.Jobs;
@@ -128,6 +130,51 @@ public static class DependencyInjection
             }
 
             services.AddScoped<IAiContentService, MockAiContentService>();
+        }
+
+        // Phase 16: read the flat RAZORPAY_KEY_ID/RAZORPAY_KEY_SECRET/
+        // RAZORPAY_WEBHOOK_SECRET env vars named in the product spec -
+        // same "plain env var wins over nested config" pattern as
+        // GEMINI_API_KEY above. Never written to appsettings.json.
+        services.Configure<RazorpaySettings>(settings =>
+        {
+            settings.KeyId = Environment.GetEnvironmentVariable("RAZORPAY_KEY_ID");
+            settings.KeySecret = Environment.GetEnvironmentVariable("RAZORPAY_KEY_SECRET");
+            settings.WebhookSecret = Environment.GetEnvironmentVariable("RAZORPAY_WEBHOOK_SECRET");
+
+            var pricePerCredit = configuration["CreditCosts:PricePerCreditRupees"];
+            if (decimal.TryParse(pricePerCredit, out var parsedPrice))
+            {
+                settings.PricePerCreditRupees = parsedPrice;
+            }
+        });
+
+        var razorpaySettingsSnapshot = new RazorpaySettings
+        {
+            KeyId = Environment.GetEnvironmentVariable("RAZORPAY_KEY_ID"),
+            KeySecret = Environment.GetEnvironmentVariable("RAZORPAY_KEY_SECRET"),
+        };
+
+        if (razorpaySettingsSnapshot.IsConfigured)
+        {
+            services.AddHttpClient<IBillingService, RazorpayBillingService>(client =>
+            {
+                client.BaseAddress = new Uri("https://api.razorpay.com/");
+                client.Timeout = TimeSpan.FromSeconds(15);
+            });
+        }
+        else
+        {
+            // MockBillingService still needs a real WebhookSecret to sign
+            // against (see MockBillingService.ComputeTestSignature) even
+            // though there's no real Razorpay account behind it - a fixed
+            // dev-only value, never used for anything real.
+            services.PostConfigure<RazorpaySettings>(settings =>
+            {
+                settings.KeySecret ??= "mock-dev-only-signing-secret-not-a-real-credential";
+                settings.WebhookSecret ??= "mock-dev-only-webhook-secret-not-a-real-credential";
+            });
+            services.AddScoped<IBillingService, MockBillingService>();
         }
 
         var storageProvider = configuration["Storage:Provider"] ?? "Local";

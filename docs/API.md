@@ -156,6 +156,21 @@ what's deliberately not exposed here yet (purchase, admin adjustment).
 | GET | `/credits` | The caller's organization's `CreditAccountDto` (`organizationId`, `balance`, ...). Auto-provisions with the configured initial grant on first call if somehow missing. |
 | GET | `/credits/transactions?page=&pageSize=` | Paginated ledger, newest first. `pageSize` clamped to 1–100. |
 
+### Billing (`/api/billing`)
+
+Org-scoped and authenticated, except the webhook - see
+[BILLING.md](BILLING.md) for the full order → verify/webhook → credit flow
+and the signature-verification security properties. Credits are **only**
+ever granted after a server-side signature check succeeds, never on a
+client-reported success.
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/billing/orders` | Body: `{ "creditAmount": 100 }`. Creates a `Payment` + provider order. Returns `{ paymentId, orderId, amountInRupees, currency, keyId, provider }` for the checkout widget. |
+| POST | `/billing/verify` | Body: `{ "orderId", "providerPaymentId", "signature" }`. Independently recomputes the signature server-side; grants credits only on a genuine match. Idempotent. |
+| POST | `/billing/webhook` | **No auth** - called server-to-server by the provider, authenticated purely by its own HMAC signature (`X-Razorpay-Signature` header over the raw body). Handles `payment.captured`/`payment.failed`. |
+| POST | `/billing/{paymentId}/refund` | Body: `{ "reason": "..." }`. Real provider-side refund; best-effort credit clawback (never blocks the refund - see BILLING.md). |
+
 ### System
 
 | Method | Path | Description |
@@ -175,11 +190,11 @@ stack trace.
 
 ## Planned endpoints (not yet implemented)
 
-Public `/property/{slug}`; admin routes; credit purchase (needs Phase 16's
-real payment integration) and admin credit adjustment (needs Phase 20's
-Admin Dashboard) - the service methods behind both already exist
-(`ICreditService.AddCreditsAsync`/`AdminAdjustAsync`, see
-[BILLING.md](BILLING.md)), just not a controller action yet. (The SignalR
-`MarketingJobHub` mentioned in earlier drafts of this doc already shipped
-in Phase 7 — see [AI.md](AI.md) — the frontend just polls instead of using
-it, a V1 choice, not a missing endpoint.)
+Public `/property/{slug}`; admin routes; admin credit adjustment (needs
+Phase 20's Admin Dashboard) - the service method already exists
+(`ICreditService.AdminAdjustAsync`, see [BILLING.md](BILLING.md)), just
+not a controller action yet. Credit purchase shipped in Phase 16 (see
+`/billing` above). (The SignalR `MarketingJobHub` mentioned in earlier
+drafts of this doc already shipped in Phase 7 — see [AI.md](AI.md) — the
+frontend just polls instead of using it, a V1 choice, not a missing
+endpoint.)

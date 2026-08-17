@@ -130,18 +130,109 @@ Dashboard). Wiring the service methods now, ahead of their UI, is a
 deliberate ordering choice - it means Phase 16/20 only need to add a
 controller action, not touch the ledger logic.
 
+## Razorpay Billing (Phase 16 - done)
+
+Credit purchases go through `IBillingService`
+(`RealEstateAI.Application/Features/Billing`), with two real
+implementations sharing one base class (`BillingServiceBase` -
+`RealEstateAI.Infrastructure/Billing`) so the security-relevant logic
+(signature verification, idempotency, when credits are actually granted)
+is identical between them - only how each talks to the outside world
+differs:
+
+- **`RazorpayBillingService`** - the real production integration, calling
+  Razorpay's REST API (`https://api.razorpay.com/v1/orders`,
+  `/v1/payments/{id}/refund`) with Basic Auth. Selected automatically
+  when both `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are set (plain env
+  vars, read directly - never written to `appsettings.json`).
+- **`MockBillingService`** - the default when those aren't set. Never
+  pretends a real payment occurred (no money ever moves, order ids are
+  prefixed `mock_order_`, the "key id" handed to the frontend is the
+  obviously-fake `mock_key_id_not_real`), but runs through the exact same
+  `BillingServiceBase` signature-verification code as Razorpay would, with
+  its own dev-only secret - so that code path is genuinely exercised by
+  tests (`BillingControllerTests`), not skipped.
+
+**Honesty note (no live Razorpay account in this environment):**
+`RazorpayBillingService` is implemented correctly against Razorpay's
+documented, stable REST contract, but the two methods that actually call
+`api.razorpay.com` (order creation, refund) have not been exercised
+against the live API - there are no real credentials configured here to
+test against. The signature-verification logic needs no network access at
+all and *is* fully tested, via `MockBillingService` running the identical
+code path. This is disclosed, not glossed over - if you configure real
+credentials, verify order creation and refunds against a Razorpay test
+account before relying on them in production.
+
+### Order → verify/webhook → credit
+
+1. `POST /api/billing/orders` (`CreateOrderRequest{ CreditAmount }`) -
+   creates a `Payment` row (`Status=Created`) and a provider order, priced
+   via `CreditCosts:PricePerCreditRupees` (default ₹1/credit - a simple,
+   transparent, configurable rate, not a final price). Returns the order
+   id, amount, and the provider's public key id for the frontend's
+   checkout widget.
+2. The frontend's Razorpay Checkout widget (real integration) or a
+   simulated flow (Mock) hands back `orderId`/`providerPaymentId`/
+   `signature`. `POST /api/billing/verify` independently recomputes
+   `HMAC-SHA256(orderId|providerPaymentId, KeySecret)` **server-side** and
+   compares it to the supplied signature - **credits are only ever granted
+   on a genuine match, never on the client's say-so**. This is the literal
+   answer to "never trust client payment success": there is no code path
+   that credits an account from a client-supplied boolean or status field.
+3. `POST /api/billing/webhook` (no auth - Razorpay calls this
+   server-to-server) independently recomputes
+   `HMAC-SHA256(rawRequestBody, WebhookSecret)` against the
+   `X-Razorpay-Signature` header, over the **raw, unparsed body bytes**
+   (re-serializing a bound model would change the exact bytes the
+   signature was computed over and always fail verification). A verified
+   `payment.captured` event grants credits exactly like step 2 would (in
+   case the client's tab closed before `verify` was called); `payment.failed`
+   marks the `Payment` `Failed` with a sanitized reason. An unverified
+   signature is rejected outright - never processed.
+4. Both the verify and webhook paths are idempotent: an order that's
+   already `Paid` is simply returned as-is on a repeat call, never
+   re-credited.
+
+### Refund
+
+`POST /api/billing/{paymentId}/refund` issues a real provider-side refund
+(the money), then **best-effort** claws back the same credit amount via
+`ICreditService.AdminAdjustAsync`. The provider refund always proceeds
+regardless of whether the clawback succeeds - if the organization has
+since spent those credits, `AdminAdjustAsync`'s never-go-negative guard
+fails cleanly and the clawback is simply skipped (logged, not silently
+dropped). Money and credits are deliberately separate ledgers: a
+legitimate refund must never be blocked on unrelated credit usage that
+happened after the purchase.
+
+### Security notes
+
+- Webhook signatures are verified over the raw body, not a re-parsed
+  object - see above.
+- `RAZORPAY_KEY_SECRET`/`RAZORPAY_WEBHOOK_SECRET` are never sent to the
+  frontend, logged, or written to `appsettings.json` - only the public
+  `KeyId` is ever returned to the client (`PaymentOrderDto.KeyId`),
+  exactly as Razorpay's own checkout flow expects.
+- `FailureReason` is always a fixed, sanitized string - never a raw
+  provider error body.
+
 ## Planned (not yet implemented)
 
-- **Payments:** `IBillingService` abstraction with `MockBillingService`
-  (dev default, no external credentials required) and
-  `RazorpayBillingService` for production - Phase 16.
 - **Plans:** Free (1 property), Starter (₹499/mo), Professional (₹999/mo),
   Agency (₹1999/mo) - suggested starting prices, not final; plan pricing
   must stay configurable, not hardcoded - Phase 17.
+- A frontend "Buy Credits" checkout UI - the backend flow above is
+  complete and tested end to end via the API directly
+  (`BillingControllerTests`), but the Razorpay Checkout.js widget
+  integration (and a Mock-mode equivalent) hasn't been built into the
+  Angular app yet. Building it against Mock has limited value (there's no
+  real widget to embed in dev), so this is deliberately deferred rather
+  than built as a hollow stand-in.
 
 ## Entities
 
-`CreditAccount`, `CreditTransaction` - see [DATABASE.md](DATABASE.md).
-Planned but not yet migrated: `Plan`, `Subscription`, `Payment`,
-`Invoice` - all scoped to `OrganizationId` like every other business
-table.
+`CreditAccount`, `CreditTransaction`, `Payment` - see
+[DATABASE.md](DATABASE.md). Planned but not yet migrated: `Plan`,
+`Subscription`, `Invoice` - all scoped to `OrganizationId` like every
+other business table.
