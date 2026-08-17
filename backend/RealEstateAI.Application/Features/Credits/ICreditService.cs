@@ -36,9 +36,26 @@ public interface ICreditService
         Guid organizationId, int amount, string reservationKey, string description,
         string? referenceType = null, Guid? referenceId = null, CancellationToken ct = default);
 
-    /// <summary>Finalizes a Reserved reservation - no balance change (already deducted at Reserve time). Idempotent: consuming an already-Consumed reservation just returns its current state.</summary>
-    Task<Result<CreditTransactionDto>> ConsumeReservationAsync(Guid organizationId, string reservationKey, CancellationToken ct = default);
+    /// <summary>
+    /// Finalizes a Reserved reservation - no balance change (already
+    /// deducted at Reserve time). Idempotent: consuming an already-Consumed
+    /// reservation just returns its current state. The metering fields
+    /// (Phase 15 - see docs/BILLING.md's "Usage Metering") are recorded
+    /// here since this is the point the real outcome is known: provider
+    /// ("Mock"/"Gemini" for an AI text call, "Internal" for a deterministic
+    /// renderer), model (an AI model name, or a short label of the
+    /// renderer's technique), and how long the operation actually took.
+    /// </summary>
+    Task<Result<CreditTransactionDto>> ConsumeReservationAsync(
+        Guid organizationId, string reservationKey, string? provider = null, string? model = null, long? durationMs = null, CancellationToken ct = default);
 
-    /// <summary>Credits the reserved amount back and marks the reservation Refunded. Idempotent: refunding an already-Refunded reservation just returns its current state. Fails if the reservation was already Consumed - work was delivered, it can't be refunded after the fact.</summary>
-    Task<Result<CreditTransactionDto>> RefundReservationAsync(Guid organizationId, string reservationKey, CancellationToken ct = default);
+    /// <summary>
+    /// Credits the reserved amount back and marks the reservation Refunded.
+    /// Idempotent: refunding an already-Refunded reservation just returns
+    /// its current state. Fails if the reservation was already Consumed -
+    /// work was delivered, it can't be refunded after the fact. errorMessage
+    /// must already be a safe, sanitized string - never a raw exception.
+    /// </summary>
+    Task<Result<CreditTransactionDto>> RefundReservationAsync(
+        Guid organizationId, string reservationKey, string? provider = null, string? model = null, long? durationMs = null, string? errorMessage = null, CancellationToken ct = default);
 }

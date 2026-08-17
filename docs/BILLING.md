@@ -69,6 +69,50 @@ check in `GenerateAsync` never even calls for an asset that's already
 done. A skipped asset costs nothing, by construction, not by a special
 case.
 
+## Usage Metering (Phase 15)
+
+Every operation's `CreditTransaction` row now also carries real metering
+data, recorded when the reservation is finalized (Consumed or Refunded -
+`ICreditService.ConsumeReservationAsync`/`RefundReservationAsync` both
+gained `provider`/`model`/`durationMs`/`errorMessage` parameters):
+
+- **Provider**: `"Mock"`/`"Gemini"` for an AI text call (the real
+  `IAiContentService.ProviderName`), `"Internal"` for a deterministic
+  renderer (Poster/Carousel/Brochure/Reel/image enhancement) - never
+  overclaims a renderer called a real AI provider.
+- **Model**: the real AI model name for a text call, or a short label of
+  the renderer's actual underlying technique for everything else
+  (`"ImageSharpComposite"`, `"PDFsharp"`, `"ffmpeg"`,
+  `"ClassicImageProcessing"`).
+- **DurationMs**: wall-clock time of the actual operation, timed with a
+  real `Stopwatch` around the call site - not estimated, not a placeholder.
+- **ErrorMessage**: only set on a Refunded (failed) reservation, always
+  the same sanitized string already used for the asset/photo's own stored
+  error - never a raw exception.
+
+This deliberately lives on the existing `CreditTransaction` ledger row
+rather than a separate `UsageRecord` table - every metered event already
+*is* a credit transaction (Phase 14), so a second table recording the same
+event would just be a join waiting to happen. The Phase 15 spec's "Track:
+AI requests, image processing, poster/carousel/brochure/reel generation,
+credits consumed, provider, model, duration, errors" is fully covered by
+one table, not two.
+
+**Used for:**
+- **Billing** - the ledger already is the billing record (Phase 14).
+- **Cost control** - `ReserveCreditsAsync`'s atomic
+  balance-can't-go-negative guard *is* the cost control mechanism; nothing
+  further is needed for V1.
+- **Admin/analytics** - `GET /api/credits/transactions` is the raw data
+  surface a dashboard would aggregate; Phase 20 (Admin Dashboard) and
+  Phase 21 (Analytics) are expected to build UI on top of this data, not
+  re-instrument the call sites.
+
+No secrets or request/response bodies are ever logged here - `Description`
+is a short fixed label (e.g. `"Poster generation (English)"`), and
+`ErrorMessage` is always the same pre-sanitized generic string already
+used elsewhere, never the AI provider's raw response or a stack trace.
+
 ### What's exposed today
 
 `GET /api/credits` (balance) and `GET /api/credits/transactions`

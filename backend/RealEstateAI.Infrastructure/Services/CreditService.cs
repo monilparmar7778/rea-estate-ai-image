@@ -225,13 +225,17 @@ public class CreditService : ICreditService
         return Result<CreditTransactionDto>.Success(ToDto(txn));
     }
 
-    public async Task<Result<CreditTransactionDto>> ConsumeReservationAsync(Guid organizationId, string reservationKey, CancellationToken ct = default)
+    public async Task<Result<CreditTransactionDto>> ConsumeReservationAsync(
+        Guid organizationId, string reservationKey, string? provider = null, string? model = null, long? durationMs = null, CancellationToken ct = default)
     {
         var updatedAt = DateTime.UtcNow;
         await _db.CreditTransactions
             .Where(t => t.OrganizationId == organizationId && t.ReservationKey == reservationKey && t.ReservationStatus == CreditReservationStatus.Reserved)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.ReservationStatus, CreditReservationStatus.Consumed)
+                .SetProperty(t => t.Provider, provider)
+                .SetProperty(t => t.Model, model)
+                .SetProperty(t => t.DurationMs, durationMs)
                 .SetProperty(t => t.UpdatedAt, updatedAt), ct);
 
         var txn = await _db.CreditTransactions.AsNoTracking()
@@ -242,7 +246,8 @@ public class CreditService : ICreditService
             : Result<CreditTransactionDto>.Success(ToDto(txn));
     }
 
-    public async Task<Result<CreditTransactionDto>> RefundReservationAsync(Guid organizationId, string reservationKey, CancellationToken ct = default)
+    public async Task<Result<CreditTransactionDto>> RefundReservationAsync(
+        Guid organizationId, string reservationKey, string? provider = null, string? model = null, long? durationMs = null, string? errorMessage = null, CancellationToken ct = default)
     {
         var reservation = await _db.CreditTransactions
             .FirstOrDefaultAsync(t => t.OrganizationId == organizationId && t.ReservationKey == reservationKey, ct);
@@ -274,6 +279,10 @@ public class CreditService : ICreditService
 
         reservation.ReservationStatus = CreditReservationStatus.Refunded;
         reservation.BalanceAfter = account.Balance;
+        reservation.Provider = provider;
+        reservation.Model = model;
+        reservation.DurationMs = durationMs;
+        reservation.ErrorMessage = errorMessage;
         await _db.SaveChangesAsync(ct);
 
         return Result<CreditTransactionDto>.Success(ToDto(reservation));
@@ -284,5 +293,6 @@ public class CreditService : ICreditService
 
     private static CreditTransactionDto ToDto(CreditTransaction txn) => new(
         txn.Id, txn.OrganizationId, txn.Type, txn.Amount, txn.BalanceAfter, txn.Description,
-        txn.ReferenceType, txn.ReferenceId, txn.ReservationStatus, txn.CreatedAt);
+        txn.ReferenceType, txn.ReferenceId, txn.ReservationStatus,
+        txn.Provider, txn.Model, txn.DurationMs, txn.ErrorMessage, txn.CreatedAt);
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -59,6 +60,9 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
 
     /// <summary>Set on an asset that couldn't even be attempted for lack of credits - never a fake success, never the generic per-type failure message (this one tells the agent exactly what to do).</summary>
     private const string InsufficientCreditsMessage = "Insufficient credits. Please add credits to continue.";
+
+    /// <summary>Usage-metering Provider label (Phase 15) for the 4 deterministic renderers - never overclaims they called a real AI provider, unlike the text-generation branch's real _ai.ProviderName.</summary>
+    private const string InternalProvider = "Internal";
 
     private readonly IApplicationDbContext _db;
     private readonly IAiContentService _ai;
@@ -299,6 +303,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             Language = asset.Language,
         };
 
+        var stopwatch = Stopwatch.StartNew();
         try
         {
             var generated = await GenerateContentAsync(_ai, context, asset.AssetType, asset.Language, ct);
@@ -322,7 +327,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             generationLog.EstimatedCost = generated.Cost;
             generationLog.Status = MarketingAssetStatus.Completed;
 
-            await ConsumeIfReservedAsync(asset, reservationKey, ct);
+            await ConsumeIfReservedAsync(asset, reservationKey, generated.Provider, generated.Model, generated.DurationMs, ct);
         }
         catch (Exception ex)
         {
@@ -334,7 +339,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             generationLog.Status = MarketingAssetStatus.Failed;
             generationLog.ErrorMessage = asset.ErrorMessage;
 
-            await RefundIfReservedAsync(asset, reservationKey, ct);
+            await RefundIfReservedAsync(asset, reservationKey, _ai.ProviderName, _ai.ModelName, stopwatch.ElapsedMilliseconds, Truncate(asset.ErrorMessage, 500), ct);
         }
 
         _db.AiGenerations.Add(generationLog);
@@ -362,6 +367,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             return;
         }
 
+        var stopwatch = Stopwatch.StartNew();
         try
         {
             var cover = property.Images.FirstOrDefault(i => i.IsCover) ?? property.Images.MinBy(i => i.DisplayOrder);
@@ -393,7 +399,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             asset.ErrorMessage = null;
             asset.Status = MarketingAssetStatus.Completed;
 
-            await ConsumeIfReservedAsync(asset, reservationKey, ct);
+            await ConsumeIfReservedAsync(asset, reservationKey, InternalProvider, "ImageSharpComposite", stopwatch.ElapsedMilliseconds, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -401,7 +407,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             asset.Status = MarketingAssetStatus.Failed;
             asset.ErrorMessage = GenericPosterFailureMessage;
 
-            await RefundIfReservedAsync(asset, reservationKey, ct);
+            await RefundIfReservedAsync(asset, reservationKey, InternalProvider, "ImageSharpComposite", stopwatch.ElapsedMilliseconds, GenericPosterFailureMessage, ct);
         }
     }
 
@@ -427,6 +433,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         }
 
         var openedStreams = new List<Stream>();
+        var stopwatch = Stopwatch.StartNew();
         try
         {
             var orderedImages = property.Images.OrderBy(i => i.DisplayOrder).ToList();
@@ -449,7 +456,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             asset.ErrorMessage = null;
             asset.Status = MarketingAssetStatus.Completed;
 
-            await ConsumeIfReservedAsync(asset, reservationKey, ct);
+            await ConsumeIfReservedAsync(asset, reservationKey, InternalProvider, "ImageSharpComposite", stopwatch.ElapsedMilliseconds, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -457,7 +464,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             asset.Status = MarketingAssetStatus.Failed;
             asset.ErrorMessage = GenericCarouselImagesFailureMessage;
 
-            await RefundIfReservedAsync(asset, reservationKey, ct);
+            await RefundIfReservedAsync(asset, reservationKey, InternalProvider, "ImageSharpComposite", stopwatch.ElapsedMilliseconds, GenericCarouselImagesFailureMessage, ct);
         }
         finally
         {
@@ -487,6 +494,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             return;
         }
 
+        var stopwatch = Stopwatch.StartNew();
         try
         {
             var cover = property.Images.FirstOrDefault(i => i.IsCover) ?? property.Images.MinBy(i => i.DisplayOrder);
@@ -519,7 +527,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             asset.ErrorMessage = null;
             asset.Status = MarketingAssetStatus.Completed;
 
-            await ConsumeIfReservedAsync(asset, reservationKey, ct);
+            await ConsumeIfReservedAsync(asset, reservationKey, InternalProvider, "PDFsharp", stopwatch.ElapsedMilliseconds, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -527,7 +535,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             asset.Status = MarketingAssetStatus.Failed;
             asset.ErrorMessage = GenericBrochureFailureMessage;
 
-            await RefundIfReservedAsync(asset, reservationKey, ct);
+            await RefundIfReservedAsync(asset, reservationKey, InternalProvider, "PDFsharp", stopwatch.ElapsedMilliseconds, GenericBrochureFailureMessage, ct);
         }
     }
 
@@ -551,6 +559,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         }
 
         var openedStreams = new List<Stream>();
+        var stopwatch = Stopwatch.StartNew();
         try
         {
             var orderedImages = property.Images.OrderBy(i => i.DisplayOrder).ToList();
@@ -569,7 +578,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             asset.ErrorMessage = null;
             asset.Status = MarketingAssetStatus.Completed;
 
-            await ConsumeIfReservedAsync(asset, reservationKey, ct);
+            await ConsumeIfReservedAsync(asset, reservationKey, InternalProvider, "ffmpeg", stopwatch.ElapsedMilliseconds, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -577,7 +586,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             asset.Status = MarketingAssetStatus.Failed;
             asset.ErrorMessage = GenericReelVideoFailureMessage;
 
-            await RefundIfReservedAsync(asset, reservationKey, ct);
+            await RefundIfReservedAsync(asset, reservationKey, InternalProvider, "ffmpeg", stopwatch.ElapsedMilliseconds, GenericReelVideoFailureMessage, ct);
         }
         finally
         {
@@ -624,24 +633,25 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         return null;
     }
 
-    private async Task ConsumeIfReservedAsync(MarketingAsset asset, string reservationKey, CancellationToken ct)
+    /// <summary>provider/model: Phase 15 usage metering - see docs/BILLING.md. "Mock"/"Gemini" + a real model name for the AI-text branch; "Internal" + a short technique label for a renderer.</summary>
+    private async Task ConsumeIfReservedAsync(MarketingAsset asset, string reservationKey, string provider, string model, long durationMs, CancellationToken ct)
     {
         if (reservationKey.Length == 0)
         {
             return; // the "free" sentinel from TryReserveAsync - nothing was ever reserved
         }
 
-        await _creditService.ConsumeReservationAsync(asset.OrganizationId, reservationKey, ct);
+        await _creditService.ConsumeReservationAsync(asset.OrganizationId, reservationKey, provider, model, durationMs, ct);
     }
 
-    private async Task RefundIfReservedAsync(MarketingAsset asset, string reservationKey, CancellationToken ct)
+    private async Task RefundIfReservedAsync(MarketingAsset asset, string reservationKey, string provider, string model, long durationMs, string errorMessage, CancellationToken ct)
     {
         if (reservationKey.Length == 0)
         {
             return;
         }
 
-        await _creditService.RefundReservationAsync(asset.OrganizationId, reservationKey, ct);
+        await _creditService.RefundReservationAsync(asset.OrganizationId, reservationKey, provider, model, durationMs, errorMessage, ct);
     }
 
     private record GeneratedItem(int Sequence, string? Label, string Content);

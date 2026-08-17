@@ -34,7 +34,8 @@ check before relying on it.**
 | 12 | Reel Video Generator (renders a real, downloadable short vertical MP4 per language - a photo slideshow with crossfade transitions and a price/BHK/location text overlay - by shelling out to the system `ffmpeg` binary; a real production system dependency, documented in DEPLOYMENT.md/DEVELOPMENT.md) | ✅ Done, tested end-to-end |
 | 13 | Unified Marketing Kit (the Marketing Kit page is now the real product surface - overview/status/progress/assets/copy/download/regenerate/share; "Market This Property" is idempotent - an already-Completed asset is left alone instead of redundantly re-generated, with an explicit "Regenerate all" action that forces a full re-run; per-asset Share uses the real Web Share API where available, falling back to copying the asset's real link) | ✅ Done, tested end-to-end |
 | 14 | Credits System (every expensive operation - content generation, image enhancement, poster, carousel, brochure, reel - is metered against a real, atomic, database-safe credit balance per organization; reserved before the work runs and refunded automatically on failure, so a failed operation never costs credits; configurable per-operation pricing, not hardcoded; live balance shown in the app header) | ✅ Done, tested end-to-end |
-| 15+ | Usage metering, billing, subscriptions, admin, analytics | 🚧 Not started |
+| 15 | Usage Metering (every metered operation's credit ledger row now also carries real Provider/Model/DurationMs/ErrorMessage, recorded when the reservation is finalized - one real record per operation, not a parallel duplicate table; queryable today via `GET /api/credits/transactions`, ready for Phase 20/21's admin/analytics UI to build on) | ✅ Done, tested end-to-end |
+| 16+ | Billing, subscriptions, admin, analytics | 🚧 Not started |
 
 Everything marked ✅ has been built for real, compiled, and verified against
 a live Postgres database (not mocked out) — see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)

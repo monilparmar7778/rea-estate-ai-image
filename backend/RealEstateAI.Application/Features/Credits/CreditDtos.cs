@@ -14,4 +14,8 @@ public record CreditTransactionDto(
     string? ReferenceType,
     Guid? ReferenceId,
     CreditReservationStatus? ReservationStatus,
+    string? Provider,
+    string? Model,
+    long? DurationMs,
+    string? ErrorMessage,
     DateTime CreatedAt);

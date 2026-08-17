@@ -18,5 +18,10 @@ export interface CreditTransaction {
   referenceType: string | null;
   referenceId: string | null;
   reservationStatus: CreditReservationStatus | null;
+  /** Usage metering (Phase 15) - only set once a Usage reservation is finalized (Consumed or Refunded). */
+  provider: string | null;
+  model: string | null;
+  durationMs: number | null;
+  errorMessage: string | null;
   createdAt: string;
 }

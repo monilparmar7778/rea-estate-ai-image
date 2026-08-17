@@ -19,7 +19,7 @@ PostgreSQL via EF Core Code-First migrations
 | `AiGenerations` | Audit/cost-tracking row per AI call, success or failure | `OrganizationId`, `PropertyId` (both indexed), `Provider`, `Model`, `Operation`, `Status`, `DurationMs`, `EstimatedCost` |
 | `MarketingJobs` | One "Market This Property" background run | `OrganizationId`+`PropertyId` (composite index), `OrganizationId`+`Status` (composite index), `CreatedAt` (indexed), `Status`, `CurrentStep`, `ProgressPercentage`, `RetryCount`, `ForceRegenerate` (Phase 13 - default `false`, see AI.md's "Unified Marketing Kit") |
 | `CreditAccounts` | One organization's spendable credit balance (Phase 14) | `OrganizationId` (unique index - exactly one account per org), `Balance` |
-| `CreditTransactions` | Auditable credit ledger entry - every balance change, ever (Phase 14) | `OrganizationId` (indexed), `Type`, `Amount`, `BalanceAfter`, `ReservationKey`+`ReservationStatus` (a Usage row's reserve/consume/refund lifecycle - see BILLING.md), `(OrganizationId, ReservationKey)` unique where `ReservationKey IS NOT NULL` |
+| `CreditTransactions` | Auditable credit ledger entry - every balance change, ever (Phase 14); also the usage-metering record (Phase 15) | `OrganizationId` (indexed), `Type`, `Amount`, `BalanceAfter`, `ReservationKey`+`ReservationStatus` (a Usage row's reserve/consume/refund lifecycle), `Provider`/`Model`/`DurationMs`/`ErrorMessage` (set when a reservation is finalized - see BILLING.md), `(OrganizationId, ReservationKey)` unique where `ReservationKey IS NOT NULL` |
 
 All primary keys are `uuid` (GUID), generated client-side
 (`Guid.NewGuid()` in `BaseEntity`). `AuditableEntity` adds `CreatedAt` /

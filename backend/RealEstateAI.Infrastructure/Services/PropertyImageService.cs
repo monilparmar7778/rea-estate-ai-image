@@ -22,6 +22,9 @@ public class PropertyImageService : IPropertyImageService
     /// <summary>Set when a photo couldn't even be attempted for lack of credits - see PropertyMarketingContentService's identical message.</summary>
     private const string InsufficientCreditsMessage = "Insufficient credits. Please add credits to continue.";
 
+    /// <summary>Usage-metering Provider label (Phase 15) - see PropertyMarketingContentService's identical constant.</summary>
+    private const string InternalProvider = "Internal";
+
     private readonly IApplicationDbContext _db;
     private readonly IFileStorageService _fileStorage;
     private readonly IImageEnhancementService _imageEnhancement;
@@ -288,6 +291,7 @@ public class PropertyImageService : IPropertyImageService
         }
 
         var previousProcessedKey = image.ProcessedStorageKey;
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
         try
         {
@@ -313,7 +317,7 @@ public class PropertyImageService : IPropertyImageService
 
             if (reservationKey is not null)
             {
-                await _creditService.ConsumeReservationAsync(organizationId, reservationKey, ct);
+                await _creditService.ConsumeReservationAsync(organizationId, reservationKey, InternalProvider, "ClassicImageProcessing", stopwatch.ElapsedMilliseconds, ct);
             }
 
             return true;
@@ -331,7 +335,7 @@ public class PropertyImageService : IPropertyImageService
 
             if (reservationKey is not null)
             {
-                await _creditService.RefundReservationAsync(organizationId, reservationKey, ct);
+                await _creditService.RefundReservationAsync(organizationId, reservationKey, InternalProvider, "ClassicImageProcessing", stopwatch.ElapsedMilliseconds, GenericEnhancementFailureMessage, ct);
             }
 
             return false;

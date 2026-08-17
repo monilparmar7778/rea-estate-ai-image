@@ -38,4 +38,23 @@ public class CreditTransaction : AuditableEntity
 
     /// <summary>Only meaningful when Type == Usage - see CreditReservationStatus. Null for every other transaction type.</summary>
     public CreditReservationStatus? ReservationStatus { get; set; }
+
+    // --- Usage metering (Phase 15) - only ever set when finalizing a Usage
+    // reservation (Consume/Refund), never at Reserve time (the operation
+    // hasn't run yet, so there's nothing to report). Deliberately living on
+    // this same ledger row rather than a parallel "UsageRecord" table -
+    // every one of these events already IS a credit transaction, and a
+    // second table recording the same event would just be a join waiting
+    // to happen. See docs/BILLING.md's "Usage Metering (Phase 15)".
+
+    /// <summary>"Mock"/"Gemini" for an AI text call; "Internal" for a deterministic renderer (Poster/Carousel/Brochure/Reel/image enhancement) - never overclaims a renderer used an AI provider.</summary>
+    public string? Provider { get; set; }
+
+    /// <summary>The AI model name for a text call, or a short label of the underlying technique for a renderer (e.g. "ffmpeg", "PDFsharp").</summary>
+    public string? Model { get; set; }
+
+    public long? DurationMs { get; set; }
+
+    /// <summary>Always a safe, sanitized message on a Refunded (failed) reservation - never a raw exception/stack trace, same rule as every other stored error in this codebase. Null on a Consumed (succeeded) reservation.</summary>
+    public string? ErrorMessage { get; set; }
 }

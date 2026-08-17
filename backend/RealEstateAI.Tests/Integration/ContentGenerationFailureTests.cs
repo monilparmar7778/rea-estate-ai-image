@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using FluentAssertions;
 using RealEstateAI.Application.Features.Auth;
 using RealEstateAI.Application.Features.Content;
+using RealEstateAI.Application.Features.Credits;
 using RealEstateAI.Application.Features.Properties;
 using RealEstateAI.Domain.Enums;
 using Xunit;
@@ -91,5 +92,28 @@ public class ContentGenerationFailureTests : IClassFixture<FailingAiWebApplicati
         var reel = assets!.Single(a => a.AssetType == MarketingAssetType.ReelVideo);
         reel.Status.Should().Be(MarketingAssetStatus.Completed);
         reel.FileUrl.Should().NotBeNullOrEmpty();
+
+        // Phase 14/15: a failed operation must never cost credits, and the
+        // real reason why (provider/model/duration/error) must be captured
+        // even on the refunded path, not just the successful one.
+        var accountResponse = await client.GetAsync("/api/credits");
+        var account = await accountResponse.Content.ReadFromJsonAsync<CreditAccountDto>(JsonOptions);
+        account!.Balance.Should().Be(500 - (5 + 8 + 10 + 15)); // only the 4 real renderer successes were ever actually charged
+
+        var transactionsResponse = await client.GetAsync("/api/credits/transactions?pageSize=50");
+        var transactions = await transactionsResponse.Content.ReadFromJsonAsync<List<CreditTransactionDto>>(JsonOptions);
+        var usageTransactions = transactions!.Where(t => t.Type == CreditTransactionType.Usage).ToList();
+
+        var refunded = usageTransactions.Where(t => t.ReservationStatus == CreditReservationStatus.Refunded).ToList();
+        refunded.Should().HaveCount(9); // the 9 AI text types, all refunded
+        refunded.Should().OnlyContain(t => t.Provider == "FailingMock" && t.Model == "failing-v1");
+        refunded.Should().OnlyContain(t => t.DurationMs != null && t.DurationMs >= 0);
+        refunded.Should().OnlyContain(t => t.ErrorMessage != null && t.ErrorMessage.Contains("Simulated AI provider outage"));
+
+        var consumed = usageTransactions.Where(t => t.ReservationStatus == CreditReservationStatus.Consumed).ToList();
+        consumed.Should().HaveCount(4); // Poster/CarouselImages/Brochure/ReelVideo, all real successes
+        consumed.Should().OnlyContain(t => t.Provider == "Internal");
+        consumed.Should().OnlyContain(t => t.DurationMs != null && t.DurationMs >= 0);
+        consumed.Should().OnlyContain(t => t.ErrorMessage == null);
     }
 }

@@ -16,6 +16,9 @@ public class CreditTransactionConfiguration : IEntityTypeConfiguration<CreditTra
         builder.Property(x => x.ReferenceType).HasMaxLength(50);
         builder.Property(x => x.ReservationKey).HasMaxLength(100);
         builder.Property(x => x.ReservationStatus).HasConversion<string>().HasMaxLength(20);
+        builder.Property(x => x.Provider).HasMaxLength(50);
+        builder.Property(x => x.Model).HasMaxLength(100);
+        builder.Property(x => x.ErrorMessage).HasMaxLength(500);
 
         builder.HasOne(x => x.Organization)
             .WithMany()
