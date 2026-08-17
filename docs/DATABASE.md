@@ -21,6 +21,8 @@ PostgreSQL via EF Core Code-First migrations
 | `CreditAccounts` | One organization's spendable credit balance (Phase 14) | `OrganizationId` (unique index - exactly one account per org), `Balance` |
 | `CreditTransactions` | Auditable credit ledger entry - every balance change, ever (Phase 14); also the usage-metering record (Phase 15) | `OrganizationId` (indexed), `Type`, `Amount`, `BalanceAfter`, `ReservationKey`+`ReservationStatus` (a Usage row's reserve/consume/refund lifecycle), `Provider`/`Model`/`DurationMs`/`ErrorMessage` (set when a reservation is finalized - see BILLING.md), `(OrganizationId, ReservationKey)` unique where `ReservationKey IS NOT NULL` |
 | `Payments` | One credit-purchase attempt, order creation through verification/webhook to an optional refund (Phase 16) | `OrganizationId` (indexed), `Provider` (Mock/Razorpay), `OrderId` (unique), `ProviderPaymentId`, `Status` (Created/Paid/Failed/Refunded), `CreditAmount`, `AmountInRupees`, `CreditTransactionId` (links to the CreditTransaction that granted the credits) - see BILLING.md |
+| `Plans` | A configurable subscription tier (Phase 17) - seeded with 4 rows (Free/Starter/Professional/Agency), not final prices | `Slug` (unique), `Name`, `PriceRupeesPerMonth`, `CreditsPerMonth`, `MaxProperties` (`-1` = unlimited), `IsActive`, `DisplayOrder` - see BILLING.md |
+| `Subscriptions` | One organization's current plan (Phase 17) - exactly one row per org | `OrganizationId` (unique), `PlanId` (FK, `Restrict` delete), `Status` (Active/Cancelled/Expired), `StartedAt`, `CurrentPeriodEnd`, `CancelledAt` - see BILLING.md |
 
 All primary keys are `uuid` (GUID), generated client-side
 (`Guid.NewGuid()` in `BaseEntity`). `AuditableEntity` adds `CreatedAt` /
@@ -76,11 +78,11 @@ filter on portably.
 
 ## Planned tables (not yet migrated)
 
-`Plan`, `Subscription`, `Invoice`, `AuditLog` — per the product spec,
-every business table carries an `OrganizationId` foreign key with an
-index, to enforce and make cheap the multi-tenant isolation queries.
-(`CreditAccount`/`CreditTransaction`/`Payment` were on this list too —
-Phases 14/16 migrated them, see the table above and
+`Invoice`, `AuditLog` — per the product spec, every business table
+carries an `OrganizationId` foreign key with an index, to enforce and
+make cheap the multi-tenant isolation queries. (`CreditAccount`/
+`CreditTransaction`/`Payment`/`Plan`/`Subscription` were on this list too
+— Phases 14/16/17 migrated them, see the table above and
 [BILLING.md](BILLING.md).)
 
 ## Running migrations

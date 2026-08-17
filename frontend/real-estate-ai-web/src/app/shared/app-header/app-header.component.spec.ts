@@ -40,13 +40,19 @@ describe('AppHeaderComponent', () => {
     httpMock.expectOne((r) => r.url.endsWith('/credits')).flush({
       organizationId: 'org-1', balance: 487, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
     });
+    httpMock.expectOne((r) => r.url.endsWith('/subscriptions/current')).flush({
+      id: 'sub-1', organizationId: 'org-1',
+      plan: { id: 'plan-1', name: 'Starter', slug: 'starter', priceRupeesPerMonth: 499, creditsPerMonth: 300, maxProperties: 5, isActive: true, displayOrder: 1 },
+      status: 'Active', startedAt: new Date().toISOString(), currentPeriodEnd: new Date().toISOString(), cancelledAt: null,
+    });
     fixture.detectChanges();
 
     const text = (fixture.nativeElement.textContent as string);
     expect(text).toContain('487');
+    expect(text).toContain('Starter');
   });
 
-  it('never shows a balance for an unauthenticated visitor, and never calls the API', () => {
+  it('never shows a balance or plan for an unauthenticated visitor, and never calls either API', () => {
     localStorage.clear();
 
     TestBed.configureTestingModule({
@@ -59,6 +65,7 @@ describe('AppHeaderComponent', () => {
     fixture.detectChanges();
 
     httpMock.expectNone((r) => r.url.endsWith('/credits'));
+    httpMock.expectNone((r) => r.url.endsWith('/subscriptions/current'));
     expect(fixture.nativeElement.textContent).not.toContain('💳');
   });
 });

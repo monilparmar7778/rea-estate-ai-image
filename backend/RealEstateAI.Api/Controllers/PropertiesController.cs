@@ -62,6 +62,16 @@ public class PropertiesController : ControllerBase
         }
 
         var result = await _propertyService.CreateAsync(organizationId, request, ct);
+
+        // CreateAsync was previously infallible (this branch never used to
+        // exist), but Phase 17's plan-limit entitlement check gave it a
+        // real failure path - 403, not a 500, since this is a legitimate
+        // "not allowed" outcome, not a validation or not-found error.
+        if (!result.Succeeded)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = result.Error });
+        }
+
         return CreatedAtAction(nameof(GetById), new { id = result.Value!.Id }, result.Value);
     }
 

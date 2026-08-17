@@ -3,6 +3,7 @@ using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Common.Models;
 using RealEstateAI.Application.Features.Auth;
 using RealEstateAI.Application.Features.Credits;
+using RealEstateAI.Application.Features.Subscriptions;
 using RealEstateAI.Domain.Entities;
 using RealEstateAI.Domain.Enums;
 
@@ -13,12 +14,14 @@ public class AuthService : IAuthService
     private readonly IApplicationDbContext _db;
     private readonly IJwtTokenService _tokenService;
     private readonly ICreditService _creditService;
+    private readonly ISubscriptionService _subscriptionService;
 
-    public AuthService(IApplicationDbContext db, IJwtTokenService tokenService, ICreditService creditService)
+    public AuthService(IApplicationDbContext db, IJwtTokenService tokenService, ICreditService creditService, ISubscriptionService subscriptionService)
     {
         _db = db;
         _tokenService = tokenService;
         _creditService = creditService;
+        _subscriptionService = subscriptionService;
     }
 
     public async Task<Result<AuthResponse>> RegisterAsync(RegisterRequest request, CancellationToken ct = default)
@@ -61,6 +64,9 @@ public class AuthService : IAuthService
         // new agency can use "Market This Property" immediately without a
         // separate purchase step first.
         await _creditService.EnsureAccountAsync(organization.Id, ct);
+
+        // Phase 17: every organization starts on the Free plan.
+        await _subscriptionService.EnsureSubscriptionAsync(organization.Id, ct);
 
         return Result<AuthResponse>.Success(await BuildAuthResponseAsync(user, ct));
     }

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Common.Models;
 using RealEstateAI.Application.Features.Properties;
+using RealEstateAI.Application.Features.Subscriptions;
 using RealEstateAI.Domain.Entities;
 
 namespace RealEstateAI.Infrastructure.Services;
@@ -9,10 +10,12 @@ namespace RealEstateAI.Infrastructure.Services;
 public class PropertyService : IPropertyService
 {
     private readonly IApplicationDbContext _db;
+    private readonly ISubscriptionService _subscriptionService;
 
-    public PropertyService(IApplicationDbContext db)
+    public PropertyService(IApplicationDbContext db, ISubscriptionService subscriptionService)
     {
         _db = db;
+        _subscriptionService = subscriptionService;
     }
 
     public async Task<PagedResult<PropertySummaryDto>> ListAsync(Guid organizationId, int page, int pageSize, CancellationToken ct = default)
@@ -58,6 +61,15 @@ public class PropertyService : IPropertyService
 
     public async Task<Result<PropertyDto>> CreateAsync(Guid organizationId, UpsertPropertyRequest request, CancellationToken ct = default)
     {
+        // Phase 17: the actual backend enforcement point for the plan's
+        // property limit - never just a hidden frontend button. A premium
+        // API protected for real, not by convention.
+        var entitlement = await _subscriptionService.CheckPropertyLimitAsync(organizationId, ct);
+        if (!entitlement.Succeeded)
+        {
+            return Result<PropertyDto>.Failure(entitlement.Error!);
+        }
+
         var property = new Property
         {
             OrganizationId = organizationId,

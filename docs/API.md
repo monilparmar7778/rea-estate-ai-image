@@ -20,13 +20,15 @@ Base URL (dev): `http://localhost:5299/api`. Interactive docs at
 All routes require a Bearer JWT and are scoped to the caller's organization
 (from the `orgId` claim) — a property belonging to another organization is
 indistinguishable from one that doesn't exist (`404`), never a `403`. See
-[SECURITY.md](SECURITY.md).
+[SECURITY.md](SECURITY.md). (`POST` is the one exception to "never a
+403" - see below, and it's for an unrelated reason: the caller's own
+plan limit, not cross-org access.)
 
 | Method | Path | Description |
 |---|---|---|
 | GET | `/properties?page=&pageSize=` | Paginated list (`PagedResult<PropertySummary>`), newest first. `pageSize` clamped to 1–100. |
 | GET | `/properties/{id}` | Full property detail, including amenities. |
-| POST | `/properties` | Create. Auto-generates a unique slug from title+city. |
+| POST | `/properties` | Create. Auto-generates a unique slug from title+city. `403` if the organization is at its plan's property limit (Phase 17 - see [BILLING.md](BILLING.md)), body `{ "error": "..." }` naming the limit and suggesting an upgrade. |
 | PUT | `/properties/{id}` | Full update (replace). |
 | DELETE | `/properties/{id}` | Delete (cascades to its amenities/images). |
 
@@ -170,6 +172,20 @@ client-reported success.
 | POST | `/billing/verify` | Body: `{ "orderId", "providerPaymentId", "signature" }`. Independently recomputes the signature server-side; grants credits only on a genuine match. Idempotent. |
 | POST | `/billing/webhook` | **No auth** - called server-to-server by the provider, authenticated purely by its own HMAC signature (`X-Razorpay-Signature` header over the raw body). Handles `payment.captured`/`payment.failed`. |
 | POST | `/billing/{paymentId}/refund` | Body: `{ "reason": "..." }`. Real provider-side refund; best-effort credit clawback (never blocks the refund - see BILLING.md). |
+
+### Plans & Subscriptions (`/api/plans`, `/api/subscriptions`)
+
+`/plans` is public (no auth) - a pricing page needs to be visible before
+registration. Everything else is org-scoped. See
+[BILLING.md](BILLING.md)'s "Subscription Plans" for renewal/expiry and
+how the property-limit entitlement is actually enforced server-side.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/plans` | The active `PlanDto[]` (Free/Starter/Professional/Agency), ordered by `displayOrder`. |
+| GET | `/subscriptions/current` | The caller's organization's current `SubscriptionDto` (embeds the full `PlanDto`). Applies any overdue renewal/expiry first (see BILLING.md). |
+| POST | `/subscriptions/change-plan` | Body: `{ "planId": "..." }`. Immediate upgrade/downgrade, no proration in V1. |
+| POST | `/subscriptions/cancel` | No body. Marks `Cancelled` - entitlements still apply until the current paid period ends. `400` for the Free plan (nothing to cancel). |
 
 ### System
 

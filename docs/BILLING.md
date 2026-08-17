@@ -217,22 +217,71 @@ happened after the purchase.
 - `FailureReason` is always a fixed, sanitized string - never a raw
   provider error body.
 
-## Planned (not yet implemented)
+## Subscription Plans (Phase 17 - done)
 
-- **Plans:** Free (1 property), Starter (₹499/mo), Professional (₹999/mo),
-  Agency (₹1999/mo) - suggested starting prices, not final; plan pricing
-  must stay configurable, not hardcoded - Phase 17.
-- A frontend "Buy Credits" checkout UI - the backend flow above is
-  complete and tested end to end via the API directly
-  (`BillingControllerTests`), but the Razorpay Checkout.js widget
-  integration (and a Mock-mode equivalent) hasn't been built into the
-  Angular app yet. Building it against Mock has limited value (there's no
-  real widget to embed in dev), so this is deliberately deferred rather
-  than built as a hollow stand-in.
+Every organization is on exactly one `Plan` at a time, tracked by its
+`Subscription` row (`ISubscriptionService` -
+`RealEstateAI.Application/Features/Subscriptions`). Plans are real,
+database-backed, admin-configurable rows - never a hardcoded enum -
+seeded with representative starting values that are explicitly **not**
+final prices:
+
+| Plan | Price/mo | Credits/mo | Max properties |
+|---|---|---|---|
+| Free | ₹0 | 100 | 1 |
+| Starter | ₹499 | 300 | 5 |
+| Professional | ₹999 | 750 | 20 |
+| Agency | ₹1999 | 2000 | unlimited (`-1`) |
+
+A new organization is put on the Free plan automatically at registration
+(`AuthService.RegisterAsync` calls `EnsureSubscriptionAsync`, same pattern
+as the Phase 14 initial credit grant).
+
+**Entitlement enforcement is real and server-side.** The property-count
+limit is checked inside `PropertyService.CreateAsync` itself
+(`ISubscriptionService.CheckPropertyLimitAsync`) - not something the
+frontend can bypass by calling the API directly, and not merely a hidden
+button. Exceeding the limit returns a real `403` with a clear message
+("Your Free plan allows up to 1 property. Upgrade your plan to add
+more."), never a silent success. Fixing this surfaced a genuine
+pre-existing gap: `PropertiesController.Create` never actually checked
+whether `CreateAsync` had failed before dereferencing its result - harmless
+while `CreateAsync` was infallible, but a real bug waiting to happen the
+moment it gained a failure path. Fixed alongside this phase.
+
+**Upgrade/downgrade** (`POST /api/subscriptions/change-plan`) is immediate,
+with no proration in V1 - switching `PlanId` in place on the org's single
+`Subscription` row (no separate plan-change history table yet, a
+deliberate V1 scoping choice). Downgrading never deletes existing
+over-limit resources (e.g. a property count above the new plan's cap) -
+it just blocks creating more until the org is back under the limit or
+upgrades again, matching how real SaaS grandfathering typically works.
+
+**Monthly renewal/expiry is lazy, not a background job** - there's no
+scheduler infrastructure in this codebase yet (see docs/AI.md's Marketing
+Job Engine limitations). `ISubscriptionService.GetCurrentAsync` (called by
+every entitlement check and by `GET /api/subscriptions/current`) checks
+whether `CurrentPeriodEnd` has passed: an `Active` subscription past due
+is renewed in place (grants `Plan.CreditsPerMonth` via
+`ICreditService.AddCreditsAsync(Type=PlanRenewal)`, rolls the period
+forward by exactly one month from where it ended); a `Cancelled`
+subscription past due reverts to the Free plan. `POST
+/api/subscriptions/cancel` marks `Cancelled` but keeps the current plan's
+entitlements until `CurrentPeriodEnd` - the org already paid for that
+period.
+
+`GET /api/plans` is intentionally public (no auth) - a pricing page needs
+to be visible before someone registers, same reasoning as
+`GET /api/languages`.
+
+No frontend pricing/upgrade page yet - deliberately deferred for the same
+reason as Phase 16's checkout UI (see below); the header does show the
+real current plan name and credit balance, both live, refetched on every
+route change.
 
 ## Entities
 
-`CreditAccount`, `CreditTransaction`, `Payment` - see
-[DATABASE.md](DATABASE.md). Planned but not yet migrated: `Plan`,
-`Subscription`, `Invoice` - all scoped to `OrganizationId` like every
+`CreditAccount`, `CreditTransaction`, `Payment`, `Plan`, `Subscription` -
+see [DATABASE.md](DATABASE.md). Planned but not yet migrated: `Invoice` -
+all scoped to `OrganizationId` like every
 other business table.

@@ -4,10 +4,13 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using RealEstateAI.Application.Common.Models;
 using RealEstateAI.Application.Features.Auth;
 using RealEstateAI.Application.Features.Properties;
+using RealEstateAI.Application.Features.Subscriptions;
 using RealEstateAI.Domain.Enums;
+using RealEstateAI.Infrastructure.Persistence.Configurations;
 using Xunit;
 
 namespace RealEstateAI.Tests.Integration;
@@ -121,7 +124,17 @@ public class PropertiesControllerTests : IClassFixture<CustomWebApplicationFacto
     public async Task List_ReturnsOnlyPropertiesForCallersOrganization()
     {
         var (clientA, _) = await RegisterAgencyAsync("Agency A");
-        var (clientB, _) = await RegisterAgencyAsync("Agency B");
+        var (clientB, authB) = await RegisterAgencyAsync("Agency B");
+
+        // Phase 17's Free plan caps an org at 1 property - upgrade B so
+        // this test can create its second one; the actual thing under
+        // test here is list isolation, not entitlement limits (see
+        // SubscriptionsControllerTests for those).
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var subscriptions = scope.ServiceProvider.GetRequiredService<ISubscriptionService>();
+            await subscriptions.ChangePlanAsync(authB.User.Organizations[0].OrganizationId, WellKnownPlanIds.Starter);
+        }
 
         await PostPropertyAsync(clientA, SampleAhmedabadFlat());
         await PostPropertyAsync(clientB, SampleAhmedabadFlat());

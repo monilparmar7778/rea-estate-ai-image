@@ -10,6 +10,7 @@ using RealEstateAI.Application.Features.Content;
 using RealEstateAI.Application.Features.Credits;
 using RealEstateAI.Application.Features.MarketingJobs;
 using RealEstateAI.Application.Features.Properties;
+using RealEstateAI.Application.Features.Subscriptions;
 using RealEstateAI.Infrastructure.Ai;
 using RealEstateAI.Infrastructure.Billing;
 using RealEstateAI.Infrastructure.Documents;
@@ -44,6 +45,7 @@ public static class DependencyInjection
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<ICreditService, CreditService>();
+        services.AddScoped<ISubscriptionService, SubscriptionService>();
         services.AddScoped<IPropertyService, PropertyService>();
         services.AddScoped<IPropertyImageService, PropertyImageService>();
         services.AddScoped<IPropertyMarketingContentService, PropertyMarketingContentService>();

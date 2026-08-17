@@ -23,6 +23,8 @@ public interface IApplicationDbContext
     DbSet<CreditAccount> CreditAccounts { get; }
     DbSet<CreditTransaction> CreditTransactions { get; }
     DbSet<Payment> Payments { get; }
+    DbSet<Plan> Plans { get; }
+    DbSet<Subscription> Subscriptions { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
