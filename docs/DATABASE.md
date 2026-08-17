@@ -7,8 +7,8 @@ PostgreSQL via EF Core Code-First migrations
 
 | Table | Purpose | Key columns |
 |---|---|---|
-| `Organizations` | Tenant workspace (agency) | `Id`, `Name`, `Slug` (unique) |
-| `Users` | Login identity | `Id`, `Email` (unique), `PasswordHash` |
+| `Organizations` | Tenant workspace (agency) | `Id`, `Name`, `Slug` (unique), `IsSuspended` (Phase 20 - default `false`, blocks every member's login while `true` - see ADMIN.md) |
+| `Users` | Login identity | `Id`, `Email` (unique), `PasswordHash`, `IsPlatformAdmin` (Phase 20 - default `false`, re-derived from `PLATFORM_ADMIN_EMAILS` on every login/register/refresh, never settable via any public API - see ADMIN.md) |
 | `OrganizationMembers` | User↔Organization join with role | `OrganizationId`, `UserId` (unique together), `Role` |
 | `RefreshTokens` | Rotatable JWT refresh tokens | `Token` (unique), `UserId`, `ExpiresAt`, `RevokedAt`, `ReplacedByToken` |
 | `Properties` | A listing | `OrganizationId` (indexed), `Slug` (unique), `Status` (indexed), `CreatedAt` (indexed), `IsPublished` (Phase 18 - default `false`, gates the public `/property/{slug}` page - see PUBLIC_PAGES.md) |

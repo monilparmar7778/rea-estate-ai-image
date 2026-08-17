@@ -1,0 +1,209 @@
+<app-header />
+
+<div class="max-w-6xl mx-auto px-4 py-8">
+  <h1 class="text-2xl font-bold text-slate-900 mb-1">Admin Dashboard</h1>
+  <p class="text-sm text-slate-500 mb-6">Cross-organization visibility and controls. Every action here is a real API call.</p>
+
+  <div class="flex flex-wrap gap-2 border-b border-slate-200 mb-6">
+    @for (tab of tabs; track tab) {
+      <button type="button" (click)="selectTab(tab)"
+        [class]="activeTab() === tab ? 'border-b-2 border-brand-600 text-brand-700' : 'text-slate-500 hover:text-slate-800'"
+        class="px-3 py-2 text-sm font-medium capitalize transition">
+        {{ tab }}
+      </button>
+    }
+  </div>
+
+  @if (error()) {
+    <p class="text-sm text-red-600 mb-4">{{ error() }}</p>
+  }
+
+  @if (loading()) {
+    <div class="bg-white border border-slate-200 rounded-xl p-6 text-center text-slate-500">Loading...</div>
+  } @else {
+    @if (activeTab() === 'organizations') {
+      <div class="bg-white border border-slate-200 rounded-xl overflow-hidden overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-2">Name</th>
+              <th class="px-4 py-2">Plan</th>
+              <th class="px-4 py-2">Members</th>
+              <th class="px-4 py-2">Properties</th>
+              <th class="px-4 py-2">Credits</th>
+              <th class="px-4 py-2">Status</th>
+              <th class="px-4 py-2">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (org of organizations(); track org.id) {
+              <tr class="border-t border-slate-100">
+                <td class="px-4 py-2 font-medium text-slate-900">{{ org.name }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ org.planName }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ org.memberCount }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ org.propertyCount }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ org.creditBalance }}</td>
+                <td class="px-4 py-2">
+                  @if (org.isSuspended) {
+                    <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-red-100 text-red-700">Suspended</span>
+                  } @else {
+                    <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Active</span>
+                  }
+                </td>
+                <td class="px-4 py-2 flex gap-3">
+                  <button type="button" (click)="toggleOrganizationSuspension(org)" class="text-xs font-medium text-brand-600 hover:underline">
+                    {{ org.isSuspended ? 'Unsuspend' : 'Suspend' }}
+                  </button>
+                  <button type="button" (click)="adjustCredits(org)" class="text-xs font-medium text-brand-600 hover:underline">
+                    Adjust credits
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @if (activeTab() === 'users') {
+      <div class="bg-white border border-slate-200 rounded-xl overflow-hidden overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-2">Name</th>
+              <th class="px-4 py-2">Email</th>
+              <th class="px-4 py-2">Organizations</th>
+              <th class="px-4 py-2">Status</th>
+              <th class="px-4 py-2">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (user of users(); track user.id) {
+              <tr class="border-t border-slate-100">
+                <td class="px-4 py-2 font-medium text-slate-900">
+                  {{ user.firstName }} {{ user.lastName }}
+                  @if (user.isPlatformAdmin) {
+                    <span class="ml-1 text-xs font-medium px-1.5 py-0.5 rounded bg-brand-100 text-brand-700">admin</span>
+                  }
+                </td>
+                <td class="px-4 py-2 text-slate-600">{{ user.email }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ user.organizationNames.join(', ') }}</td>
+                <td class="px-4 py-2">
+                  @if (user.isActive) {
+                    <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Active</span>
+                  } @else {
+                    <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-red-100 text-red-700">Suspended</span>
+                  }
+                </td>
+                <td class="px-4 py-2">
+                  <button type="button" (click)="toggleUserSuspension(user)" class="text-xs font-medium text-brand-600 hover:underline">
+                    {{ user.isActive ? 'Suspend' : 'Unsuspend' }}
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @if (activeTab() === 'jobs') {
+      <div class="mb-3">
+        <label class="inline-flex items-center gap-2 text-sm text-slate-700">
+          <input type="checkbox" [checked]="failedOnly()" (change)="toggleFailedOnly()" class="rounded border-slate-300" />
+          Failed jobs only
+        </label>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl overflow-hidden overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-2">Organization</th>
+              <th class="px-4 py-2">Property</th>
+              <th class="px-4 py-2">Status</th>
+              <th class="px-4 py-2">Progress</th>
+              <th class="px-4 py-2">Retries</th>
+              <th class="px-4 py-2">Error</th>
+              <th class="px-4 py-2">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (job of jobs(); track job.id) {
+              <tr class="border-t border-slate-100">
+                <td class="px-4 py-2 text-slate-600">{{ job.organizationName }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ job.propertyTitle }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ job.status }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ job.progressPercentage }}%</td>
+                <td class="px-4 py-2 text-slate-600">{{ job.retryCount }}</td>
+                <td class="px-4 py-2 text-red-600 max-w-xs truncate" [title]="job.errorMessage ?? ''">{{ job.errorMessage }}</td>
+                <td class="px-4 py-2">
+                  @if (job.status === 'Failed') {
+                    <button type="button" (click)="retryJob(job)" class="text-xs font-medium text-brand-600 hover:underline">Retry</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @if (activeTab() === 'payments') {
+      <div class="bg-white border border-slate-200 rounded-xl overflow-hidden overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-2">Organization</th>
+              <th class="px-4 py-2">Provider</th>
+              <th class="px-4 py-2">Amount</th>
+              <th class="px-4 py-2">Credits</th>
+              <th class="px-4 py-2">Status</th>
+              <th class="px-4 py-2">Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (payment of payments(); track payment.id) {
+              <tr class="border-t border-slate-100">
+                <td class="px-4 py-2 text-slate-600">{{ payment.organizationName }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ payment.provider }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ formatIndianCurrency(payment.amountInRupees) }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ payment.creditAmount }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ payment.status }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ payment.createdAt | date: 'medium' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @if (activeTab() === 'usage') {
+      <div class="bg-white border border-slate-200 rounded-xl overflow-hidden overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-2">Organization</th>
+              <th class="px-4 py-2">Type</th>
+              <th class="px-4 py-2">Amount</th>
+              <th class="px-4 py-2">Description</th>
+              <th class="px-4 py-2">Provider / Model</th>
+              <th class="px-4 py-2">Duration</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (record of usage(); track record.id) {
+              <tr class="border-t border-slate-100">
+                <td class="px-4 py-2 text-slate-600">{{ record.organizationName }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ record.type }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ record.amount }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ record.description }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ record.provider }} {{ record.model }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ record.durationMs ? record.durationMs + 'ms' : '' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+</div>

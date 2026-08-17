@@ -15,6 +15,7 @@ import { ContentLanguage } from '../models/content.models';
 const EN = {
   'nav.dashboard': 'Dashboard',
   'nav.properties': 'Properties',
+  'nav.admin': 'Admin',
   'nav.signOut': 'Sign out',
   'credits.badgeTitle': 'Your available credit balance',
   'subscription.planBadgeTitle': 'Your current subscription plan',
@@ -138,6 +139,7 @@ const EN = {
 const GU: Record<TranslationKey, string> = {
   'nav.dashboard': 'ડેશબોર્ડ',
   'nav.properties': 'પ્રોપર્ટીઝ',
+  'nav.admin': 'એડમિન',
   'nav.signOut': 'સાઇન આઉટ',
   'credits.badgeTitle': 'તમારું ઉપલબ્ધ ક્રેડિટ બેલેન્સ',
   'subscription.planBadgeTitle': 'તમારો વર્તમાન સબ્સ્ક્રિપ્શન પ્લાન',
@@ -261,6 +263,7 @@ const GU: Record<TranslationKey, string> = {
 const HI: Record<TranslationKey, string> = {
   'nav.dashboard': 'डैशबोर्ड',
   'nav.properties': 'प्रॉपर्टीज़',
+  'nav.admin': 'एडमिन',
   'nav.signOut': 'साइन आउट',
   'credits.badgeTitle': 'आपका उपलब्ध क्रेडिट बैलेंस',
   'subscription.planBadgeTitle': 'आपकी वर्तमान सदस्यता योजना',

@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
+import { adminGuard } from './core/guards/admin.guard';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'login' },
@@ -35,6 +36,11 @@ export const routes: Routes = [
     path: 'properties/:id',
     canActivate: [authGuard],
     loadComponent: () => import('./features/properties/property-detail/property-detail.component').then((m) => m.PropertyDetailComponent),
+  },
+  {
+    path: 'admin',
+    canActivate: [authGuard, adminGuard],
+    loadComponent: () => import('./features/admin/admin-dashboard.component').then((m) => m.AdminDashboardComponent),
   },
   {
     // Phase 18: the public property landing page - deliberately no

@@ -200,6 +200,30 @@ property endpoint in this API. See [PUBLIC_PAGES.md](PUBLIC_PAGES.md).
 |---|---|---|
 | GET | `/public/properties/{slug}` | The published listing's `PublicPropertyDto` - a deliberately different, smaller shape than the authenticated `PropertyDto` (no ids, no `OrganizationId`, no internal `Status`, no exact address). `404` for both an unknown slug and an unpublished one - indistinguishable, by design. |
 
+### Admin (`/api/admin`)
+
+All routes require a Bearer JWT carrying the `isPlatformAdmin` claim,
+enforced by the `PlatformAdmin` authorization policy — `401` unauthenticated,
+`403` for any authenticated non-admin, never accessible to a normal org
+user regardless of their `OrganizationRole`. Deliberately not org-scoped —
+every route sees data across all organizations. See [ADMIN.md](ADMIN.md).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/admin/organizations?page=&pageSize=` | Every organization with member/property counts, plan name, credit balance, suspended state. |
+| GET | `/admin/organizations/{id}` | Full detail for one organization, including its members and marketing job count. |
+| POST | `/admin/organizations/{id}/suspend` | Blocks every member of the org from logging in (`401`, generic message). |
+| POST | `/admin/organizations/{id}/unsuspend` | Restores login access. |
+| POST | `/admin/organizations/{id}/credits/adjust` | Body: `{ "delta": 100, "reason": "..." }`. Real, atomic, auditable credit adjustment via the same `ICreditService` path as every other credit mutation - can't go negative. |
+| GET | `/admin/users?page=&pageSize=` | Every user across every organization, with their org memberships and active/admin state. |
+| POST | `/admin/users/{id}/suspend` | Blocks login **and** refresh (see ADMIN.md for the refresh-token fix this enforcement uncovered). |
+| POST | `/admin/users/{id}/unsuspend` | Restores access. |
+| GET | `/admin/marketing-jobs?status=&page=&pageSize=` | Every org's marketing jobs; optional `status` filter (e.g. `Failed`). |
+| POST | `/admin/marketing-jobs/{id}/retry` | Delegates to the real `IMarketingJobService.RetryJobAsync` - same retry-cap logic as the org-facing retry action. |
+| GET | `/admin/payments?page=&pageSize=` | Every org's payment attempts. |
+| GET | `/admin/payments/{id}` | One payment's full detail. |
+| GET | `/admin/usage?page=&pageSize=` | Every org's usage/credit-ledger records (the Phase 15 `CreditTransaction` rows), cross-tenant. |
+
 ### System
 
 | Method | Path | Description |
@@ -219,12 +243,10 @@ stack trace.
 
 ## Planned endpoints (not yet implemented)
 
-Admin routes; admin credit adjustment (needs Phase 20's Admin Dashboard) -
-the service method already exists (`ICreditService.AdminAdjustAsync`, see
-[BILLING.md](BILLING.md)), just not a controller action yet. Credit
-purchase shipped in Phase 16 (see `/billing` above); the public
-`/property/{slug}` page shipped in Phase 18 (see `/public/properties`
-above). (The SignalR `MarketingJobHub` mentioned in earlier drafts of
-this doc already shipped in Phase 7 — see [AI.md](AI.md) — the frontend
-just polls instead of using it, a V1 choice, not a missing
-endpoint.)
+Analytics routes (Phase 21). Admin routes shipped in Phase 20 (see
+`/admin` above and [ADMIN.md](ADMIN.md)). Credit purchase shipped in
+Phase 16 (see `/billing` above); the public `/property/{slug}` page
+shipped in Phase 18 (see `/public/properties` above). (The SignalR
+`MarketingJobHub` mentioned in earlier drafts of this doc already shipped
+in Phase 7 — see [AI.md](AI.md) — the frontend just polls instead of
+using it, a V1 choice, not a missing endpoint.)

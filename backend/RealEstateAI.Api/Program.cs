@@ -101,7 +101,15 @@ builder.Services.AddAuthentication(options =>
     };
 });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    // Phase 20: the admin dashboard's entire authorization boundary - a
+    // deliberately narrow policy (one specific claim, one specific value)
+    // rather than a general "is this user special" check. Never satisfied
+    // by any OrganizationRole, no matter how privileged within its own
+    // tenant - see docs/ADMIN.md.
+    options.AddPolicy("PlatformAdmin", policy => policy.RequireClaim("isPlatformAdmin", "true"));
+});
 
 builder.Services.AddSignalR();
 

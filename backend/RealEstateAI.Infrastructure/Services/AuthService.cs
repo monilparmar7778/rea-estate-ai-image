@@ -41,6 +41,7 @@ public class AuthService : IAuthService
             LastName = request.LastName.Trim(),
             Phone = request.Phone,
         };
+        SyncPlatformAdminStatus(user);
 
         var organization = new Organization
         {
@@ -74,12 +75,27 @@ public class AuthService : IAuthService
     public async Task<Result<AuthResponse>> LoginAsync(LoginRequest request, CancellationToken ct = default)
     {
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
-        var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail, ct);
+        var user = await _db.Users
+            .Include(u => u.Memberships).ThenInclude(m => m.Organization)
+            .FirstOrDefaultAsync(u => u.Email == normalizedEmail, ct);
 
         if (user is null || !user.IsActive || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
         {
             return Result<AuthResponse>.Failure("Invalid email or password.");
         }
+
+        // Phase 20: a suspended organization locks out all of its members'
+        // logins - same generic failure message as every other login
+        // rejection here, never revealing *why* to an anonymous caller.
+        // Scoped to the primary (first) membership, matching how the rest
+        // of this codebase already treats "primary org" as the account's
+        // effective tenant (see BuildAuthResponseAsync/JwtTokenService).
+        if (user.Memberships.FirstOrDefault()?.Organization.IsSuspended == true)
+        {
+            return Result<AuthResponse>.Failure("Invalid email or password.");
+        }
+
+        SyncPlatformAdminStatus(user);
 
         return Result<AuthResponse>.Success(await BuildAuthResponseAsync(user, ct));
     }
@@ -90,10 +106,15 @@ public class AuthService : IAuthService
             .Include(rt => rt.User)
             .FirstOrDefaultAsync(rt => rt.Token == refreshToken, ct);
 
-        if (existing is null || !existing.IsActive)
+        if (existing is null || !existing.IsActive || !existing.User.IsActive)
         {
             return Result<AuthResponse>.Failure("Invalid or expired refresh token.");
         }
+
+        // Re-synced here too (not just at login) - a revoked platform-admin
+        // grant should take effect the moment a session refreshes, not
+        // wait up to RefreshTokenDays for the next full login.
+        SyncPlatformAdminStatus(existing.User);
 
         // Rotate: revoke the used token and issue a new one to prevent replay.
         existing.RevokedAt = DateTime.UtcNow;
@@ -146,7 +167,8 @@ public class AuthService : IAuthService
 
         var accessToken = _tokenService.GenerateAccessToken(
             user,
-            memberships.Select(m => (m.OrganizationId, m.Role.ToString())));
+            memberships.Select(m => (m.OrganizationId, m.Role.ToString())),
+            user.IsPlatformAdmin);
 
         var refreshTokenValue = _tokenService.GenerateRefreshToken();
         _db.RefreshTokens.Add(new RefreshToken
@@ -163,7 +185,8 @@ public class AuthService : IAuthService
             user.FirstName,
             user.LastName,
             user.Phone,
-            memberships.Select(m => new OrganizationMembershipDto(m.OrganizationId, m.Organization.Name, m.Role.ToString())).ToList());
+            memberships.Select(m => new OrganizationMembershipDto(m.OrganizationId, m.Organization.Name, m.Role.ToString())).ToList(),
+            user.IsPlatformAdmin);
 
         return new AuthResponse(
             accessToken,
@@ -178,7 +201,8 @@ public class AuthService : IAuthService
         user.FirstName,
         user.LastName,
         user.Phone,
-        user.Memberships.Select(m => new OrganizationMembershipDto(m.OrganizationId, m.Organization.Name, m.Role.ToString())).ToList());
+        user.Memberships.Select(m => new OrganizationMembershipDto(m.OrganizationId, m.Organization.Name, m.Role.ToString())).ToList(),
+        user.IsPlatformAdmin);
 
     private async Task<string> GenerateUniqueSlugAsync(string name, CancellationToken ct)
     {
@@ -191,6 +215,27 @@ public class AuthService : IAuthService
         }
 
         return slug;
+    }
+
+    /// <summary>
+    /// Phase 20: syncs User.IsPlatformAdmin from the PLATFORM_ADMIN_EMAILS
+    /// env var (comma-separated, case-insensitive) - the only way this
+    /// flag is ever set, deliberately never via a public API request body.
+    /// Called at register/login/refresh so listing (or removing) an email
+    /// takes effect on that user's very next authentication, without a
+    /// manual DB edit. See docs/ADMIN.md.
+    /// </summary>
+    private static void SyncPlatformAdminStatus(User user)
+    {
+        var configured = Environment.GetEnvironmentVariable("PLATFORM_ADMIN_EMAILS");
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            user.IsPlatformAdmin = false;
+            return;
+        }
+
+        var adminEmails = configured.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        user.IsPlatformAdmin = adminEmails.Any(e => string.Equals(e, user.Email, StringComparison.OrdinalIgnoreCase));
     }
 
     private static string Slugify(string value)

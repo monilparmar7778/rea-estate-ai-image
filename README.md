@@ -39,7 +39,8 @@ check before relying on it.**
 | 17 | Subscription Plans (4 real, database-backed, configurable plans - Free/Starter/Professional/Agency - price/credits/limits all data, never hardcoded; every org defaults to Free at registration; upgrade/downgrade is immediate; monthly credit renewal and plan expiry are handled by a lazy on-read check, no scheduler needed; the property-count limit is enforced for real inside `PropertyService.CreateAsync` - not a hidden frontend button - returning a real 403; found and fixed a real pre-existing bug where the properties controller never checked its create call for failure) | ✅ Backend done, tested end-to-end |
 | 18 | Public Property Landing Page (a real, anonymous `/property/{slug}` page - photos, price/BHK/area, amenities, description, real Contact/WhatsApp/Share CTAs - backed by a deliberately separate, minimal public API shape that never exposes internal ids, organization internals, or the exact address; publish/unpublish is a real backend-enforced toggle, defaulting private; a real Angular 19 compiler quirk was found and worked around while building it - see PUBLIC_PAGES.md) | ✅ Done, tested end-to-end |
 | 19 | Share / Download System (real, authenticated, org-scoped download endpoints for every photo/poster/carousel-slide/brochure/reel - real bytes, `Content-Disposition: attachment`, safe server-chosen filenames, never a raw storage path; a CORS `Content-Disposition`-exposure bug found and fixed before it could ship broken; real, tested path-traversal defense-in-depth even though the client never supplies a storage key today) | ✅ Done, tested end-to-end |
-| 20+ | Admin dashboard, analytics | 🚧 Not started |
+| 20 | Admin Dashboard (real cross-organization `/api/admin/*` endpoints and an `/admin` UI - organizations/users/marketing jobs/payments/usage, suspend org/user, adjust credits, retry a failed job; gated by a dedicated `PlatformAdmin` JWT-claim policy, never by any org-level role, and bootstrapped only via a `PLATFORM_ADMIN_EMAILS` env var; enforcing suspension end-to-end surfaced and fixed a real, independent security gap where a suspended user's existing refresh token could still mint new access tokens) | ✅ Done, tested end-to-end |
+| 21+ | Analytics | 🚧 Not started |
 
 Everything marked ✅ has been built for real, compiled, and verified against
 a live Postgres database (not mocked out) — see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
@@ -122,6 +123,7 @@ and only switches to Gemini when a key is configured. See
 - [BILLING.md](docs/BILLING.md)
 - [PUBLIC_PAGES.md](docs/PUBLIC_PAGES.md)
 - [DOWNLOADS.md](docs/DOWNLOADS.md)
+- [ADMIN.md](docs/ADMIN.md)
 
 ## License
 

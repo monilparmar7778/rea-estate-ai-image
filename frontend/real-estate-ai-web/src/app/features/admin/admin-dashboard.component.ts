@@ -1,0 +1,148 @@
+import { Component, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { AdminService } from '../../core/services/admin.service';
+import { AppHeaderComponent } from '../../shared/app-header/app-header.component';
+import { formatIndianCurrency } from '../../core/utils/indian-currency';
+import {
+  AdminMarketingJob,
+  AdminOrganizationSummary,
+  AdminPayment,
+  AdminUsageRecord,
+  AdminUserSummary,
+} from '../../core/models/admin.models';
+
+type Tab = 'organizations' | 'users' | 'jobs' | 'payments' | 'usage';
+
+/**
+ * Phase 20's admin dashboard - real data, real actions, every call going
+ * through the actual /api/admin/* endpoints (behind the "PlatformAdmin"
+ * policy server-side; adminGuard just keeps a non-admin from landing
+ * here). No mock data, no placeholder buttons - suspend/adjust/retry all
+ * make real requests and reload from the server afterward.
+ */
+@Component({
+  selector: 'app-admin-dashboard',
+  standalone: true,
+  imports: [AppHeaderComponent, DatePipe],
+  templateUrl: './admin-dashboard.component.html',
+})
+export class AdminDashboardComponent {
+  private readonly adminService = inject(AdminService);
+
+  protected readonly formatIndianCurrency = formatIndianCurrency;
+
+  protected readonly tabs: Tab[] = ['organizations', 'users', 'jobs', 'payments', 'usage'];
+  readonly activeTab = signal<Tab>('organizations');
+  readonly loading = signal(false);
+  readonly error = signal<string | null>(null);
+
+  readonly organizations = signal<AdminOrganizationSummary[]>([]);
+  readonly users = signal<AdminUserSummary[]>([]);
+  readonly jobs = signal<AdminMarketingJob[]>([]);
+  readonly payments = signal<AdminPayment[]>([]);
+  readonly usage = signal<AdminUsageRecord[]>([]);
+  readonly failedOnly = signal(false);
+
+  constructor() {
+    this.loadActiveTab();
+  }
+
+  selectTab(tab: Tab) {
+    this.activeTab.set(tab);
+    this.loadActiveTab();
+  }
+
+  private loadActiveTab() {
+    this.error.set(null);
+    this.loading.set(true);
+
+    switch (this.activeTab()) {
+      case 'organizations':
+        this.adminService.listOrganizations(1, 50).subscribe({
+          next: (page) => {
+            this.organizations.set(page.items);
+            this.loading.set(false);
+          },
+          error: () => this.onLoadError(),
+        });
+        break;
+      case 'users':
+        this.adminService.listUsers(1, 50).subscribe({
+          next: (page) => {
+            this.users.set(page.items);
+            this.loading.set(false);
+          },
+          error: () => this.onLoadError(),
+        });
+        break;
+      case 'jobs':
+        this.adminService.listMarketingJobs(this.failedOnly() ? 'Failed' : undefined, 1, 50).subscribe({
+          next: (page) => {
+            this.jobs.set(page.items);
+            this.loading.set(false);
+          },
+          error: () => this.onLoadError(),
+        });
+        break;
+      case 'payments':
+        this.adminService.listPayments(1, 50).subscribe({
+          next: (page) => {
+            this.payments.set(page.items);
+            this.loading.set(false);
+          },
+          error: () => this.onLoadError(),
+        });
+        break;
+      case 'usage':
+        this.adminService.listUsage(1, 50).subscribe({
+          next: (page) => {
+            this.usage.set(page.items);
+            this.loading.set(false);
+          },
+          error: () => this.onLoadError(),
+        });
+        break;
+    }
+  }
+
+  private onLoadError() {
+    this.loading.set(false);
+    this.error.set('Unable to load this data right now.');
+  }
+
+  toggleFailedOnly() {
+    this.failedOnly.update((v) => !v);
+    this.loadActiveTab();
+  }
+
+  toggleOrganizationSuspension(org: AdminOrganizationSummary) {
+    const action = org.isSuspended ? this.adminService.unsuspendOrganization(org.id) : this.adminService.suspendOrganization(org.id);
+    action.subscribe({ next: () => this.loadActiveTab() });
+  }
+
+  toggleUserSuspension(user: AdminUserSummary) {
+    const action = user.isActive ? this.adminService.suspendUser(user.id) : this.adminService.unsuspendUser(user.id);
+    action.subscribe({ next: () => this.loadActiveTab() });
+  }
+
+  adjustCredits(org: AdminOrganizationSummary) {
+    const input = window.prompt(`Adjust credits for ${org.name} (current: ${org.creditBalance}). Enter a positive or negative amount:`);
+    if (!input) return;
+    const delta = Number(input);
+    if (!Number.isFinite(delta) || delta === 0) return;
+
+    const reason = window.prompt('Reason for this adjustment (shown in the org\'s own credit ledger):') ?? 'Admin adjustment';
+
+    this.adminService.adjustCredits(org.id, delta, reason).subscribe({
+      next: () => this.loadActiveTab(),
+      error: () => this.error.set('Unable to adjust credits - the adjustment may have pushed the balance negative.'),
+    });
+  }
+
+  retryJob(job: AdminMarketingJob) {
+    this.adminService.retryMarketingJob(job.id).subscribe({
+      next: () => this.loadActiveTab(),
+      error: () => this.error.set('Unable to retry this job.'),
+    });
+  }
+}

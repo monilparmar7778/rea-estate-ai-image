@@ -11,6 +11,8 @@ export interface CurrentUser {
   lastName: string;
   phone?: string;
   organizations: OrganizationMembership[];
+  /** Phase 20 - shows/hides the admin dashboard link and guards its route. The real authorization boundary is server-side (the JWT's own claim/policy), this only controls what the UI offers. */
+  isPlatformAdmin?: boolean;
 }
 
 export interface AuthResponse {

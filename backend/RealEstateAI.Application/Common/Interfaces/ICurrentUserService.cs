@@ -11,4 +11,7 @@ public interface ICurrentUserService
     Guid? OrganizationId { get; }
     string? Role { get; }
     bool IsAuthenticated { get; }
+
+    /// <summary>Phase 20 - see User.IsPlatformAdmin's remarks.</summary>
+    bool IsPlatformAdmin { get; }
 }

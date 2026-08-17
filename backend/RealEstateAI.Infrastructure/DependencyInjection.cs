@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using RealEstateAI.Application.Common.Interfaces;
+using RealEstateAI.Application.Features.Admin;
 using RealEstateAI.Application.Features.Auth;
 using RealEstateAI.Application.Features.Billing;
 using RealEstateAI.Application.Features.Content;
@@ -47,6 +48,7 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<ICreditService, CreditService>();
         services.AddScoped<ISubscriptionService, SubscriptionService>();
+        services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<IPropertyService, PropertyService>();
         services.AddScoped<IPublicPropertyService, PublicPropertyService>();
         services.AddScoped<IPropertyImageService, PropertyImageService>();

@@ -36,4 +36,6 @@ public class CurrentUserService : ICurrentUserService
     }
 
     public string? Role => User?.FindFirstValue(ClaimTypes.Role);
+
+    public bool IsPlatformAdmin => User?.FindFirstValue("isPlatformAdmin") == "true";
 }

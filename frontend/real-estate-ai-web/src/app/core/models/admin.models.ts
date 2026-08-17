@@ -1,0 +1,70 @@
+import { MarketingJobStatus } from './marketing-job.models';
+
+export interface AdminOrganizationSummary {
+  id: string;
+  name: string;
+  slug: string;
+  isSuspended: boolean;
+  memberCount: number;
+  propertyCount: number;
+  creditBalance: number;
+  planName: string;
+  createdAt: string;
+}
+
+export interface AdminUserSummary {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  isActive: boolean;
+  isPlatformAdmin: boolean;
+  organizationNames: string[];
+  createdAt: string;
+}
+
+export interface AdminOrganizationDetail extends Omit<AdminOrganizationSummary, 'memberCount'> {
+  members: AdminUserSummary[];
+  marketingJobCount: number;
+}
+
+export type BillingProvider = 'Mock' | 'Razorpay';
+export type PaymentStatus = 'Created' | 'Paid' | 'Failed' | 'Refunded';
+
+export interface AdminMarketingJob {
+  id: string;
+  organizationId: string;
+  organizationName: string;
+  propertyId: string;
+  propertyTitle: string;
+  status: MarketingJobStatus;
+  progressPercentage: number;
+  errorMessage: string | null;
+  retryCount: number;
+  createdAt: string;
+}
+
+export interface AdminPayment {
+  id: string;
+  organizationId: string;
+  organizationName: string;
+  provider: BillingProvider;
+  orderId: string;
+  status: PaymentStatus;
+  creditAmount: number;
+  amountInRupees: number;
+  createdAt: string;
+}
+
+export interface AdminUsageRecord {
+  id: string;
+  organizationId: string;
+  organizationName: string;
+  type: string;
+  amount: number;
+  description: string;
+  provider: string | null;
+  model: string | null;
+  durationMs: number | null;
+  createdAt: string;
+}

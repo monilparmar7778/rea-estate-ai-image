@@ -21,7 +21,7 @@ public class JwtTokenService : IJwtTokenService
     public TimeSpan AccessTokenLifetime => TimeSpan.FromMinutes(_settings.AccessTokenMinutes);
     public TimeSpan RefreshTokenLifetime => TimeSpan.FromDays(_settings.RefreshTokenDays);
 
-    public string GenerateAccessToken(User user, IEnumerable<(Guid organizationId, string role)> memberships)
+    public string GenerateAccessToken(User user, IEnumerable<(Guid organizationId, string role)> memberships, bool isPlatformAdmin)
     {
         var claims = new List<Claim>
         {
@@ -38,6 +38,15 @@ public class JwtTokenService : IJwtTokenService
         {
             claims.Add(new Claim("orgId", primary.organizationId.ToString()));
             claims.Add(new Claim(ClaimTypes.Role, primary.role));
+        }
+
+        // Phase 20: only added when true, keeping a normal user's token
+        // exactly as small as before - the "PlatformAdmin" authorization
+        // policy (Program.cs) checks for this claim's presence with value
+        // "true", so its simple absence is itself the deny case.
+        if (isPlatformAdmin)
+        {
+            claims.Add(new Claim("isPlatformAdmin", "true"));
         }
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_settings.Secret));
