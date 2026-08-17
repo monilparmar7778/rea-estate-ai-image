@@ -16,7 +16,13 @@ public record MarketingJobDto(
     string? ErrorMessage,
     int RetryCount);
 
-public record CreateMarketingJobRequest(IReadOnlyList<ContentLanguage>? Languages);
+/// <summary>
+/// ForceRegenerate (Phase 13): the explicit "Regenerate all" action from
+/// the Marketing Kit page - see GenerateContentRequest's remarks. The
+/// default "Market This Property" click leaves this false, so an
+/// already-Completed asset is never redundantly re-generated.
+/// </summary>
+public record CreateMarketingJobRequest(IReadOnlyList<ContentLanguage>? Languages, bool ForceRegenerate = false);
 
 /// <summary>
 /// The subset of a job's data the background worker actually needs to
@@ -28,4 +34,5 @@ public record MarketingJobExecutionContext(
     Guid JobId,
     Guid OrganizationId,
     Guid PropertyId,
-    IReadOnlyList<ContentLanguage>? RequestedLanguages);
+    IReadOnlyList<ContentLanguage>? RequestedLanguages,
+    bool ForceRegenerate);

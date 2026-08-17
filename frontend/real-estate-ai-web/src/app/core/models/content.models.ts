@@ -29,6 +29,8 @@ export interface MarketingAsset {
 
 export interface GenerateContentRequest {
   languages: ContentLanguage[] | null;
+  /** Phase 13: see CreateMarketingJobRequest.forceRegenerate - same semantics on this synchronous endpoint. */
+  forceRegenerate?: boolean;
 }
 
 export const ASSET_TYPE_LABELS: Record<MarketingAssetType, string> = {

@@ -78,7 +78,7 @@ the calendar is English-only.
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/properties/{propertyId}/content/generate` | Generates (or regenerates, upserting existing rows) the marketing kit. Body: `{ "languages": ["English", "Gujarati", "Hindi"] }` — omit/`null` defaults to all three (documented default, not a silent fallback — see below). Returns the full list of `MarketingAsset`s touched by this call. |
+| POST | `/properties/{propertyId}/content/generate` | Generates the marketing kit. Body: `{ "languages": ["English", "Gujarati", "Hindi"], "forceRegenerate": false }` — `languages` omit/`null` defaults to all three (documented default, not a silent fallback — see below). `forceRegenerate` (Phase 13) defaults to `false`: an asset that's already `Completed` is left untouched instead of redundantly re-generated (real time/cost, a real credit charge from Phase 14 onward) - set `true` for an explicit "Regenerate all" action, which always redoes every asset. Returns the full list of `MarketingAsset`s touched by this call (including ones left untouched). |
 | GET | `/properties/{propertyId}/content` | Lists every generated asset for the property. |
 | GET | `/content/{id}` | A single asset by ID. |
 | POST | `/content/{id}/regenerate` | Re-runs generation for just this one asset, in place (same ID). |
@@ -95,7 +95,7 @@ not durable across restarts).
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/properties/{propertyId}/marketing-jobs` | Creates and enqueues a job, or returns the already-`Queued`/`Processing` job for this property if one exists (idempotent - see AI.md). Body: `{ "languages": [...] }`, same shape as content generation. |
+| POST | `/properties/{propertyId}/marketing-jobs` | Creates and enqueues a job, or returns the already-`Queued`/`Processing` job for this property if one exists (idempotent - see AI.md). Body: `{ "languages": [...], "forceRegenerate": false }`, same shape/semantics as content generation - `forceRegenerate: true` is what the Marketing Kit page's "Regenerate all" button sends. |
 | GET | `/properties/{propertyId}/marketing-jobs` | Lists jobs for the property, newest first (capped at 20). |
 | GET | `/marketing-jobs/{id}` | A single job's current status/progress. |
 | POST | `/marketing-jobs/{id}/cancel` | Cancels a `Queued` or `Processing` job. `404` if it's already in a terminal state. |

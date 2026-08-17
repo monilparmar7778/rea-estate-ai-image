@@ -48,6 +48,7 @@ export class MarketingContentComponent implements OnInit {
   readonly selectedLanguage = signal<ContentLanguage>('English');
   readonly copiedAssetId = signal<string | null>(null);
   readonly regeneratingAssetId = signal<string | null>(null);
+  readonly sharedAssetId = signal<string | null>(null);
 
   /** The most recent marketing job for this property, if any - drives the generation/progress UI. */
   readonly currentJob = signal<MarketingJob | null>(null);
@@ -115,8 +116,23 @@ export class MarketingContentComponent implements OnInit {
   }
 
   marketThisProperty() {
+    this.startJob(false);
+  }
+
+  /**
+   * Phase 13's explicit "Regenerate all" action - unlike the initial
+   * "Market This Property" click, this always redoes every asset even if
+   * it's already Completed (forceRegenerate=true). See
+   * IPropertyMarketingContentService.GenerateAsync's remarks for why the
+   * default click doesn't do this.
+   */
+  regenerateAll() {
+    this.startJob(true);
+  }
+
+  private startJob(forceRegenerate: boolean) {
     this.error.set(null);
-    this.jobService.create(this.propertyId()).subscribe({
+    this.jobService.create(this.propertyId(), null, forceRegenerate).subscribe({
       next: (job) => {
         this.currentJob.set(job);
         this.pollJob(job.id);
@@ -177,6 +193,40 @@ export class MarketingContentComponent implements OnInit {
     navigator.clipboard.writeText(text).then(() => {
       this.copiedAssetId.set(asset.id);
       setTimeout(() => this.copiedAssetId.set(null), 2000);
+    });
+  }
+
+  /**
+   * Real share, not a fake "shared to Instagram/WhatsApp" success message:
+   * on a device/browser that supports the Web Share API (most mobile
+   * browsers), this opens the OS's actual native share sheet - the same
+   * one every installed app (WhatsApp, Instagram, email, ...) registers
+   * into, so the agent picks where it actually goes. There's no
+   * WhatsApp/Instagram *API* integration here (that would need those
+   * platforms' own app review/approval - out of V1 scope, honestly not
+   * attempted), just handing the OS the asset's real file URL or caption
+   * text. Where Web Share isn't available (most desktop browsers), this
+   * falls back to copying the same shareable link/text to the clipboard,
+   * which is what it honestly does - never claims a share happened.
+   */
+  share(asset: MarketingAsset) {
+    const shareUrl = asset.fileUrl ?? asset.items[0]?.content ?? undefined;
+    const shareText = asset.textContent ?? undefined;
+
+    const nav = navigator as Navigator & { share?: (data: ShareData) => Promise<void> };
+    if (nav.share) {
+      nav.share({ text: shareText, url: shareUrl }).catch(() => {
+        // User dismissed the native share sheet, or the platform rejected
+        // the payload - not an application error, nothing to surface.
+      });
+      return;
+    }
+
+    const fallback = shareUrl ?? shareText;
+    if (!fallback) return;
+    navigator.clipboard.writeText(fallback).then(() => {
+      this.sharedAssetId.set(asset.id);
+      setTimeout(() => this.sharedAssetId.set(null), 2000);
     });
   }
 

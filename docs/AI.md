@@ -924,6 +924,68 @@ asset type, no new API endpoints, no `MarketingJobWorker` changes.
 "Market This Property" now produces **37 assets per property** (12 types
 × 3 languages + 1 English-only calendar), up from Phase 11's 34.
 
+## Unified Marketing Kit (Phase 13)
+
+Phases 5-12 already produce all 12 per-language asset types plus the
+30-day calendar; Phase 13 is about the *product surface* around that -
+the Marketing Kit page (`marketing-content.component`) is the actual
+"one button, complete kit" experience: overview, real generation
+status/progress (Phase 7), the asset grid, per-asset copy/download,
+per-asset regenerate, and now per-asset share.
+
+**Idempotency - don't regenerate unnecessarily.** Before this phase,
+every "Market This Property" click re-ran every asset type
+unconditionally, even ones already `Completed` from an earlier run - real
+wasted time and AI-provider cost today, and a real wasted credit charge
+once Phase 14 lands. `IPropertyMarketingContentService.GenerateAsync` now
+takes a `forceRegenerate` flag (default `false`): for each per-language
+asset, if it already exists and is `Completed`, generation is skipped
+entirely (the asset is still returned in the response, just untouched).
+A brand-new asset is `Queued` (its persisted default) at that point, so
+this only ever skips a genuinely already-done one - it never causes a
+property's first "Market This Property" click to skip anything.
+
+The flag threads all the way through: `GenerateContentRequest`
+(synchronous `/content/generate` endpoint) and `CreateMarketingJobRequest`
+(`/marketing-jobs`, what "Market This Property" actually calls) both
+accept it; `MarketingJob` persists it (`ForceRegenerate` column, migration
+`AddMarketingJobForceRegenerate`) so the worker can read it back via
+`MarketingJobExecutionContext` when it later dequeues and executes the
+job. The Marketing Kit page's initial "Market This Property" click always
+sends `false`; its separate "Regenerate all" action sends `true`.
+Single-asset regeneration (`POST /content/{id}/regenerate`) is unaffected
+- that endpoint's entire purpose is "redo this one asset now", so it
+always forces regardless of this flag.
+
+One real subtlety surfaced while testing this: the Mock AI provider is
+deterministic, so force-regenerating a text asset (e.g. `Description`)
+with the exact same property facts produces byte-identical text. EF
+Core's change tracker compares the new value against its own snapshot and
+correctly declines to write an `UPDATE` when nothing actually changed -
+so `UpdatedAt` doesn't always advance on a forced text-asset regeneration,
+even though the AI was genuinely called again (a fresh `AiGeneration`
+audit row is still written either way). This is correct database
+behavior, not a bug, but it makes `UpdatedAt` an unreliable "did this
+actually re-run" signal in tests. The render-based assets (Poster,
+CarouselImages, Brochure, ReelVideo) don't have this ambiguity -
+`IFileStorageService.SaveAsync` always names the stored file after a
+fresh GUID, so `FileUrl` reliably differs after a real re-render and
+reliably stays identical when skipped. The Phase 13 tests
+(`ContentControllerTests`, `MarketingJobsControllerTests`) assert on
+`Poster.FileUrl` for exactly this reason.
+
+**Share.** There's no WhatsApp/Instagram *API* integration behind this -
+building one would need those platforms' own app review/approval, out of
+V1 scope and honestly not attempted. Instead, `share()` on the Marketing
+Kit page uses the real browser Web Share API where it's available (most
+mobile browsers): it hands the OS the asset's real file URL (or caption
+text for a text asset), which opens the actual native share sheet - the
+same one every installed app (WhatsApp, Instagram, email, ...) registers
+into, so the agent picks where it actually goes. Where Web Share isn't
+available (most desktop browsers), it falls back to copying that same
+link/text to the clipboard - labeled "Link copied", never a claim that a
+share happened, since nothing was actually sent anywhere.
+
 ## Cost tracking
 
 Every AI call (success or failure) writes one `AiGeneration` row:

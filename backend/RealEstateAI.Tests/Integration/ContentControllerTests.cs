@@ -159,6 +159,58 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
+    public async Task Generate_CalledAgainWithoutForce_LeavesAlreadyCompletedAssetsUntouched()
+    {
+        // Phase 13 ("Unified Marketing Kit"): a second "Market This
+        // Property" run must not redo work that's already done - real
+        // time/cost today, a real credit charge from Phase 14 onward.
+        //
+        // Poster (not Description) is the asset under test here on
+        // purpose: the Mock AI provider is deterministic, so a genuinely
+        // re-run Description would still produce byte-identical text and
+        // EF Core's change tracker would then (correctly) decline to
+        // write an UPDATE at all - making UpdatedAt an unreliable signal
+        // for "did this actually re-run". Poster's FileUrl has no such
+        // ambiguity: IFileStorageService.SaveAsync always names the
+        // stored file after a fresh GUID (see LocalFileStorageService),
+        // so a real re-render always produces a new URL, and skipping
+        // always leaves the exact same URL in place.
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
+        var firstResponse = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/content/generate", new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var firstAssets = await firstResponse.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
+        var original = firstAssets!.First(a => a.AssetType == MarketingAssetType.Poster);
+
+        var secondResponse = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/content/generate", new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var secondAssets = await secondResponse.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
+        var untouched = secondAssets!.First(a => a.AssetType == MarketingAssetType.Poster);
+
+        untouched.Id.Should().Be(original.Id);
+        untouched.FileUrl.Should().Be(original.FileUrl); // never re-rendered, so never re-saved under a new file
+    }
+
+    [Fact]
+    public async Task Generate_CalledAgainWithForceRegenerate_RedoesAlreadyCompletedAssets()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
+        var firstResponse = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/content/generate", new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var firstAssets = await firstResponse.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
+        var original = firstAssets!.First(a => a.AssetType == MarketingAssetType.Poster);
+
+        var secondResponse = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/content/generate",
+            new GenerateContentRequest(new[] { ContentLanguage.English }, ForceRegenerate: true), JsonOptions);
+        var secondAssets = await secondResponse.Content.ReadFromJsonAsync<List<MarketingAssetDto>>(JsonOptions);
+        var regenerated = secondAssets!.First(a => a.AssetType == MarketingAssetType.Poster);
+
+        regenerated.Id.Should().Be(original.Id); // same asset row, upserted in place - never a duplicate
+        regenerated.Status.Should().Be(MarketingAssetStatus.Completed);
+        regenerated.FileUrl.Should().NotBe(original.FileUrl); // a real fresh render, saved under a new file
+    }
+
+    [Fact]
     public async Task Regenerate_ForMissingAsset_ReturnsNotFound()
     {
         var (client, _) = await RegisterAgencyWithPropertyAsync("Content Agency");

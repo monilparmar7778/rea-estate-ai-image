@@ -242,6 +242,62 @@ describe('MarketingContentComponent', () => {
     expect(buttons).not.toContain('Copy');
   });
 
+  it('sends forceRegenerate=true when "Regenerate all" is clicked, but false for the initial CTA', () => {
+    flushInitialLoad();
+
+    component.marketThisProperty();
+    const initialReq = httpMock.expectOne(JOBS_CREATE_URL);
+    expect(initialReq.request.body.forceRegenerate).toBeFalse();
+    initialReq.flush(makeJob({ status: 'Queued' }));
+    fixture.detectChanges();
+    httpMock.expectOne(jobUrl('job-1')).flush(makeJob({ status: 'Completed', progressPercentage: 100 }));
+    httpMock.expectOne(CONTENT_URL).flush([]);
+    fixture.detectChanges();
+
+    component.regenerateAll();
+    const regenReq = httpMock.expectOne(JOBS_CREATE_URL);
+    expect(regenReq.request.body.forceRegenerate).toBeTrue();
+    regenReq.flush(makeJob({ status: 'Queued' }));
+    fixture.detectChanges();
+    httpMock.expectOne(jobUrl('job-1')).flush(makeJob({ status: 'Completed', progressPercentage: 100 }));
+    httpMock.expectOne(CONTENT_URL).flush([]);
+    fixture.detectChanges();
+  });
+
+  it('share() copies the asset link to the clipboard when the Web Share API is unavailable', async () => {
+    const poster: MarketingAsset = {
+      id: 'poster-1', propertyId: PROPERTY_ID, assetType: 'Poster', language: 'English',
+      status: 'Completed', textContent: null, fileUrl: 'https://example.test/poster.jpg', errorMessage: null,
+      items: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    };
+    flushInitialLoad([], [poster]);
+
+    // This test environment's navigator.share (if present at all) isn't a
+    // real OS share sheet, so it's spied away entirely to force the
+    // fallback path - the fallback (clipboard) is what's actually asserted.
+    const nav = navigator as Navigator & { share?: (data: ShareData) => Promise<void> };
+    delete (nav as any).share;
+    spyOn(navigator.clipboard, 'writeText').and.returnValue(Promise.resolve());
+
+    component.share(poster);
+    await fixture.whenStable();
+
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith('https://example.test/poster.jpg');
+    expect(component.sharedAssetId()).toBe('poster-1');
+  });
+
+  it('shows a Share button for every completed asset', () => {
+    const description: MarketingAsset = {
+      id: 'desc-1', propertyId: PROPERTY_ID, assetType: 'Description', language: 'English',
+      status: 'Completed', textContent: 'A lovely home.', fileUrl: null, errorMessage: null,
+      items: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    };
+    flushInitialLoad([], [description]);
+
+    const buttons: string[] = Array.from(fixture.nativeElement.querySelectorAll('button')).map((b: any) => b.textContent.trim());
+    expect(buttons).toContain('Share');
+  });
+
   it('shows localized job status messages when the UI language is switched', () => {
     flushInitialLoad();
     const languageService = TestBed.inject(LanguageService);

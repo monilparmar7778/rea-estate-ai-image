@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using FluentAssertions;
 using RealEstateAI.Application.Features.Auth;
+using RealEstateAI.Application.Features.Content;
 using RealEstateAI.Application.Features.MarketingJobs;
 using RealEstateAI.Application.Features.Properties;
 using RealEstateAI.Domain.Enums;
@@ -165,6 +166,50 @@ public class MarketingJobsControllerTests : IClassFixture<CustomWebApplicationFa
         var contentResponse = await client.GetAsync($"/api/properties/{propertyId}/content");
         var assets = await contentResponse.Content.ReadFromJsonAsync<List<object>>();
         assets.Should().HaveCount(37);
+    }
+
+    [Fact]
+    public async Task Job_CalledAgainWithoutForce_LeavesCompletedAssetsUntouched_ButForceRegeneratesThem()
+    {
+        // Phase 13 ("Unified Marketing Kit"): the same idempotency contract
+        // as ContentControllerTests' direct-endpoint tests, exercised
+        // through the actual "Market This Property" job path this time.
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Job Agency");
+
+        var firstCreate = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/marketing-jobs", new CreateMarketingJobRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var firstJob = await firstCreate.Content.ReadFromJsonAsync<MarketingJobDto>(JsonOptions);
+        await WaitForTerminalStatusAsync(client, firstJob!.Id);
+
+        // Poster (not Description) is the asset under test here on purpose
+        // - see ContentControllerTests' identical tests for why: the Mock
+        // AI provider is deterministic, so re-running Description produces
+        // byte-identical text and EF Core correctly declines to write an
+        // UPDATE at all, making UpdatedAt an unreliable "did this actually
+        // re-run" signal. Poster's FileUrl always changes on a real
+        // re-render (SaveAsync names every stored file after a fresh
+        // GUID), so it isn't ambiguous either way.
+        var firstContent = await client.GetFromJsonAsync<List<MarketingAssetDto>>($"/api/properties/{propertyId}/content", JsonOptions);
+        var original = firstContent!.First(a => a.AssetType == MarketingAssetType.Poster);
+
+        var secondCreate = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/marketing-jobs", new CreateMarketingJobRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var secondJob = await secondCreate.Content.ReadFromJsonAsync<MarketingJobDto>(JsonOptions);
+        await WaitForTerminalStatusAsync(client, secondJob!.Id);
+
+        var secondContent = await client.GetFromJsonAsync<List<MarketingAssetDto>>($"/api/properties/{propertyId}/content", JsonOptions);
+        var untouched = secondContent!.First(a => a.AssetType == MarketingAssetType.Poster);
+        untouched.FileUrl.Should().Be(original.FileUrl); // second run without force never touched it
+
+        var thirdCreate = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/marketing-jobs",
+            new CreateMarketingJobRequest(new[] { ContentLanguage.English }, ForceRegenerate: true), JsonOptions);
+        var thirdJob = await thirdCreate.Content.ReadFromJsonAsync<MarketingJobDto>(JsonOptions);
+        await WaitForTerminalStatusAsync(client, thirdJob!.Id);
+
+        var thirdContent = await client.GetFromJsonAsync<List<MarketingAssetDto>>($"/api/properties/{propertyId}/content", JsonOptions);
+        var forced = thirdContent!.First(a => a.AssetType == MarketingAssetType.Poster);
+        forced.FileUrl.Should().NotBe(original.FileUrl); // explicit "Regenerate all" always redoes it
     }
 
     [Fact]

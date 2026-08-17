@@ -32,7 +32,8 @@ check before relying on it.**
 | 10 | Instagram Carousel Generator (renders a real 5-slide square carousel per language - hero/price/location/amenities/CTA - cycling through the property's photos with a gradient fallback; a 10th per-language asset type, separate from the Phase 5 caption-text `Carousel`) | ✅ Done, tested end-to-end |
 | 11 | Brochure PDF (renders a real, downloadable 2-page A4 PDF per language - cover photo + price/BHK/location, then property details/amenities/description/"Listed by {Organization}" - via PDFsharp; Gujarati/Hindi text is rasterized through the same verified image-text renderer to correctly shape Devanagari/Gujarati) | ✅ Done, tested end-to-end |
 | 12 | Reel Video Generator (renders a real, downloadable short vertical MP4 per language - a photo slideshow with crossfade transitions and a price/BHK/location text overlay - by shelling out to the system `ffmpeg` binary; a real production system dependency, documented in DEPLOYMENT.md/DEVELOPMENT.md) | ✅ Done, tested end-to-end |
-| 13+ | Credits, billing, admin, analytics | 🚧 Not started |
+| 13 | Unified Marketing Kit (the Marketing Kit page is now the real product surface - overview/status/progress/assets/copy/download/regenerate/share; "Market This Property" is idempotent - an already-Completed asset is left alone instead of redundantly re-generated, with an explicit "Regenerate all" action that forces a full re-run; per-asset Share uses the real Web Share API where available, falling back to copying the asset's real link) | ✅ Done, tested end-to-end |
+| 14+ | Credits, billing, admin, analytics | 🚧 Not started |
 
 Everything marked ✅ has been built for real, compiled, and verified against
 a live Postgres database (not mocked out) — see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)

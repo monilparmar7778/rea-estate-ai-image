@@ -10,8 +10,13 @@ namespace RealEstateAI.Application.Features.Content;
 /// </summary>
 public interface IPropertyMarketingContentService
 {
+    /// <summary>
+    /// forceRegenerate (Phase 13): when false (the default), an asset that
+    /// already exists and is Completed is left untouched instead of being
+    /// re-generated - see GenerateContentRequest's remarks for why.
+    /// </summary>
     Task<Result<IReadOnlyList<MarketingAssetDto>>> GenerateAsync(
-        Guid organizationId, Guid propertyId, IReadOnlyList<ContentLanguage>? languages, CancellationToken ct = default);
+        Guid organizationId, Guid propertyId, IReadOnlyList<ContentLanguage>? languages, bool forceRegenerate = false, CancellationToken ct = default);
 
     Task<Result<IReadOnlyList<MarketingAssetDto>>> ListAsync(Guid organizationId, Guid propertyId, CancellationToken ct = default);
 

@@ -18,7 +18,7 @@ public class ThrowingPropertyMarketingContentService : IPropertyMarketingContent
     public const string CrashMessage = "Simulated content service crash - should never reach the stored ErrorMessage or the API response.";
 
     public Task<Result<IReadOnlyList<MarketingAssetDto>>> GenerateAsync(
-        Guid organizationId, Guid propertyId, IReadOnlyList<ContentLanguage>? languages, CancellationToken ct = default) =>
+        Guid organizationId, Guid propertyId, IReadOnlyList<ContentLanguage>? languages, bool forceRegenerate = false, CancellationToken ct = default) =>
         throw new InvalidOperationException(CrashMessage);
 
     public Task<Result<IReadOnlyList<MarketingAssetDto>>> ListAsync(Guid organizationId, Guid propertyId, CancellationToken ct = default) =>

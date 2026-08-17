@@ -28,6 +28,15 @@ public class MarketingJob : AuditableEntity
     /// <summary>Comma-separated ContentLanguage names, e.g. "English,Gujarati". Null means the default set (all supported languages) - see IPropertyMarketingContentService.GenerateAsync.</summary>
     public string? RequestedLanguagesCsv { get; set; }
 
+    /// <summary>
+    /// Phase 13: when false (the default "Market This Property" click), an
+    /// asset that's already Completed is left alone instead of being
+    /// redundantly re-generated. True only for an explicit "Regenerate
+    /// all" action from the Marketing Kit page - see
+    /// GenerateContentRequest's remarks.
+    /// </summary>
+    public bool ForceRegenerate { get; set; }
+
     public DateTime? StartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
     public DateTime? FailedAt { get; set; }

@@ -51,7 +51,7 @@ public class ContentController : ControllerBase
             }
         }
 
-        var result = await _contentService.GenerateAsync(organizationId, propertyId, request?.Languages, ct);
+        var result = await _contentService.GenerateAsync(organizationId, propertyId, request?.Languages, request?.ForceRegenerate ?? false, ct);
         return result.Succeeded ? Ok(result.Value) : NotFound(new { error = result.Error });
     }
 

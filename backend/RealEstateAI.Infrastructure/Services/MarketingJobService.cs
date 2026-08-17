@@ -24,7 +24,8 @@ public class MarketingJobService : IMarketingJobService
     }
 
     public async Task<Result<MarketingJobDto>> CreateJobAsync(
-        Guid organizationId, Guid propertyId, Guid createdByUserId, IReadOnlyList<ContentLanguage>? languages, CancellationToken ct = default)
+        Guid organizationId, Guid propertyId, Guid createdByUserId, IReadOnlyList<ContentLanguage>? languages,
+        bool forceRegenerate = false, CancellationToken ct = default)
     {
         var propertyExists = await _db.Properties.AnyAsync(p => p.Id == propertyId && p.OrganizationId == organizationId, ct);
         if (!propertyExists)
@@ -54,6 +55,7 @@ public class MarketingJobService : IMarketingJobService
             Status = MarketingJobStatus.Queued,
             ProgressPercentage = 0,
             RequestedLanguagesCsv = ToCsv(languages),
+            ForceRegenerate = forceRegenerate,
         };
 
         // Persist BEFORE enqueueing, not after: the worker can dequeue and
@@ -234,7 +236,7 @@ public class MarketingJobService : IMarketingJobService
         await _notifier.JobUpdatedAsync(ToDto(job), ct);
 
         return Result<MarketingJobExecutionContext>.Success(
-            new MarketingJobExecutionContext(job.Id, job.OrganizationId, job.PropertyId, ParseLanguages(job.RequestedLanguagesCsv)));
+            new MarketingJobExecutionContext(job.Id, job.OrganizationId, job.PropertyId, ParseLanguages(job.RequestedLanguagesCsv), job.ForceRegenerate));
     }
 
     public async Task UpdateProgressAsync(Guid jobId, int progressPercentage, MarketingJobStep step, CancellationToken ct = default)

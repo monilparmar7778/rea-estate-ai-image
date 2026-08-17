@@ -85,7 +85,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
     }
 
     public async Task<Result<IReadOnlyList<MarketingAssetDto>>> GenerateAsync(
-        Guid organizationId, Guid propertyId, IReadOnlyList<ContentLanguage>? languages, CancellationToken ct = default)
+        Guid organizationId, Guid propertyId, IReadOnlyList<ContentLanguage>? languages, bool forceRegenerate = false, CancellationToken ct = default)
     {
         var property = await _db.Properties
             .Include(p => p.Amenities)
@@ -107,6 +107,22 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             foreach (var type in PerLanguageAssetTypes)
             {
                 var asset = await FindOrCreateAssetAsync(property, type, language, ct);
+
+                // Phase 13 ("Unified Marketing Kit"): don't regenerate an
+                // asset unnecessarily. "Market This Property" is meant to
+                // produce a *complete* kit, not blindly redo work that's
+                // already there - real time/cost today, a real credit
+                // charge from Phase 14 onward. A brand-new asset is still
+                // Queued (its persisted default) at this point, so this
+                // only ever skips one that's genuinely already done.
+                // forceRegenerate=true (the explicit "Regenerate all"
+                // action) bypasses this and always redoes every asset.
+                if (!forceRegenerate && asset.Status == MarketingAssetStatus.Completed)
+                {
+                    assets.Add(asset);
+                    continue;
+                }
+
                 await PopulateAssetAsync(asset, context, property, ct);
                 assets.Add(asset);
             }
@@ -118,13 +134,16 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         // language in separate sequential calls (as the frontend does, to
         // show real per-language progress) would trigger 3 redundant AI
         // calls for the same English-only artifact instead of 1.
-        var calendarAlreadyExists = await _db.MarketingAssets
-            .AnyAsync(a => a.PropertyId == property.Id && a.AssetType == MarketingAssetType.ContentCalendar, ct);
+        var existingCalendar = await _db.MarketingAssets
+            .FirstOrDefaultAsync(a => a.PropertyId == property.Id && a.AssetType == MarketingAssetType.ContentCalendar, ct);
 
-        if (targetLanguages.Contains(ContentLanguage.English) || !calendarAlreadyExists)
+        if (targetLanguages.Contains(ContentLanguage.English) || existingCalendar is null)
         {
             var calendarAsset = await FindOrCreateAssetAsync(property, MarketingAssetType.ContentCalendar, ContentLanguage.English, ct);
-            await PopulateAssetAsync(calendarAsset, context, property, ct);
+            if (forceRegenerate || calendarAsset.Status != MarketingAssetStatus.Completed)
+            {
+                await PopulateAssetAsync(calendarAsset, context, property, ct);
+            }
             assets.Add(calendarAsset);
         }
 

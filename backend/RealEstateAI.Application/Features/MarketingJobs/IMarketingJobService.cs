@@ -23,7 +23,8 @@ public interface IMarketingJobService
     /// duplicate jobs). See docs/AI.md's "Duplicate job behavior".
     /// </summary>
     Task<Result<MarketingJobDto>> CreateJobAsync(
-        Guid organizationId, Guid propertyId, Guid createdByUserId, IReadOnlyList<ContentLanguage>? languages, CancellationToken ct = default);
+        Guid organizationId, Guid propertyId, Guid createdByUserId, IReadOnlyList<ContentLanguage>? languages,
+        bool forceRegenerate = false, CancellationToken ct = default);
 
     Task<Result<MarketingJobDto>> GetJobAsync(Guid organizationId, Guid jobId, CancellationToken ct = default);
 

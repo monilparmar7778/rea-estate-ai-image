@@ -7,8 +7,14 @@ import { ContentLanguage } from '../models/content.models';
 export class MarketingJobService {
   private readonly api = inject(ApiService);
 
-  create(propertyId: string, languages: ContentLanguage[] | null = null) {
-    const body: CreateMarketingJobRequest = { languages };
+  /**
+   * forceRegenerate (Phase 13): false for the normal "Market This Property"
+   * click - the backend leaves already-Completed assets alone instead of
+   * redundantly re-generating them. true only for an explicit
+   * "Regenerate all" action - see MarketingContentComponent.regenerateAll.
+   */
+  create(propertyId: string, languages: ContentLanguage[] | null = null, forceRegenerate = false) {
+    const body: CreateMarketingJobRequest = { languages, forceRegenerate };
     return this.api.post<MarketingJob>(`/properties/${propertyId}/marketing-jobs`, body);
   }
 

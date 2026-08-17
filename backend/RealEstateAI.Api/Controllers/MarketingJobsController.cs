@@ -26,7 +26,7 @@ public class MarketingJobsController : ControllerBase
             return forbidden;
         }
 
-        var result = await _jobService.CreateJobAsync(organizationId, propertyId, userId, request?.Languages, ct);
+        var result = await _jobService.CreateJobAsync(organizationId, propertyId, userId, request?.Languages, request?.ForceRegenerate ?? false, ct);
         if (!result.Succeeded)
         {
             // "Property not found" is a 404; anything else at creation time

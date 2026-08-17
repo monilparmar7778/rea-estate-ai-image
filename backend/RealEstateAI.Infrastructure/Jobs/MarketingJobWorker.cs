@@ -135,7 +135,8 @@ public class MarketingJobWorker : BackgroundService
                     return;
                 }
 
-                var generateResult = await contentService.GenerateAsync(context.OrganizationId, context.PropertyId, new[] { languages[i] }, ct);
+                var generateResult = await contentService.GenerateAsync(
+                    context.OrganizationId, context.PropertyId, new[] { languages[i] }, context.ForceRegenerate, ct);
                 if (!generateResult.Succeeded)
                 {
                     await jobService.FailJobAsync(jobId, "Unable to generate marketing content for this property. Please try again.", ct);

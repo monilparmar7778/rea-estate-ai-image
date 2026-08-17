@@ -6,8 +6,8 @@ import { ContentLanguage, GenerateContentRequest, MarketingAsset } from '../mode
 export class ContentService {
   private readonly api = inject(ApiService);
 
-  generate(propertyId: string, languages: ContentLanguage[] | null) {
-    const body: GenerateContentRequest = { languages };
+  generate(propertyId: string, languages: ContentLanguage[] | null, forceRegenerate = false) {
+    const body: GenerateContentRequest = { languages, forceRegenerate };
     return this.api.post<MarketingAsset[]>(`/properties/${propertyId}/content/generate`, body);
   }
 

@@ -69,7 +69,7 @@
           }
         </div>
         @if (!isJobActive()) {
-          <button type="button" (click)="marketThisProperty()" class="text-sm text-brand-600 font-medium hover:underline">
+          <button type="button" (click)="regenerateAll()" class="text-sm text-brand-600 font-medium hover:underline">
             {{ uiLang.t('marketing.regenerateAll') }}
           </button>
         }
@@ -140,6 +140,15 @@
                   class="text-xs font-medium text-slate-500 hover:text-slate-800 disabled:opacity-40"
                 >
                   {{ copiedAssetId() === asset.id ? uiLang.t('marketing.copied') : uiLang.t('marketing.copy') }}
+                </button>
+              }
+              @if (asset.status === 'Completed') {
+                <button
+                  type="button"
+                  (click)="share(asset)"
+                  class="text-xs font-medium text-slate-500 hover:text-slate-800"
+                >
+                  {{ sharedAssetId() === asset.id ? uiLang.t('marketing.linkCopied') : uiLang.t('marketing.share') }}
                 </button>
               }
               <button

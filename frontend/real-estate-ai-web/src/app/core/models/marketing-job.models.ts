@@ -23,4 +23,10 @@ export interface MarketingJob {
 
 export interface CreateMarketingJobRequest {
   languages: ContentLanguage[] | null;
+  /**
+   * Phase 13: explicit "Regenerate all" action. Omitted/false (the default
+   * "Market This Property" click) leaves any already-Completed asset
+   * untouched instead of redundantly re-generating it.
+   */
+  forceRegenerate?: boolean;
 }

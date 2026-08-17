@@ -17,7 +17,7 @@ PostgreSQL via EF Core Code-First migrations
 | `MarketingAssets` | One generated content asset (asset type + language) | `PropertyId`, `OrganizationId` (both indexed), `AssetType`, `Language`, `Status`, `TextContent` (AI text types) or `FileUrl` (a single rendered file - Phase 9's `Poster` image, Phase 11's `Brochure` PDF, or Phase 12's `ReelVideo` MP4) or child `ContentItem` rows whose `Content` is a file URL (Phase 10's `CarouselImages` - multiple slide images; same `ContentItem` table Carousel/ContentCalendar already use for text). Unique-ish per `(PropertyId, AssetType, Language)` — see below. |
 | `ContentItems` | Line items of a structured `MarketingAsset` (carousel slides / calendar days) | `MarketingAssetId` (indexed), `SequenceNumber`, `Label`, `Content` |
 | `AiGenerations` | Audit/cost-tracking row per AI call, success or failure | `OrganizationId`, `PropertyId` (both indexed), `Provider`, `Model`, `Operation`, `Status`, `DurationMs`, `EstimatedCost` |
-| `MarketingJobs` | One "Market This Property" background run | `OrganizationId`+`PropertyId` (composite index), `OrganizationId`+`Status` (composite index), `CreatedAt` (indexed), `Status`, `CurrentStep`, `ProgressPercentage`, `RetryCount` |
+| `MarketingJobs` | One "Market This Property" background run | `OrganizationId`+`PropertyId` (composite index), `OrganizationId`+`Status` (composite index), `CreatedAt` (indexed), `Status`, `CurrentStep`, `ProgressPercentage`, `RetryCount`, `ForceRegenerate` (Phase 13 - default `false`, see AI.md's "Unified Marketing Kit") |
 
 All primary keys are `uuid` (GUID), generated client-side
 (`Guid.NewGuid()` in `BaseEntity`). `AuditableEntity` adds `CreatedAt` /
