@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Common.Models;
 using RealEstateAI.Application.Features.Auth;
+using RealEstateAI.Application.Features.Credits;
 using RealEstateAI.Domain.Entities;
 using RealEstateAI.Domain.Enums;
 
@@ -11,11 +12,13 @@ public class AuthService : IAuthService
 {
     private readonly IApplicationDbContext _db;
     private readonly IJwtTokenService _tokenService;
+    private readonly ICreditService _creditService;
 
-    public AuthService(IApplicationDbContext db, IJwtTokenService tokenService)
+    public AuthService(IApplicationDbContext db, IJwtTokenService tokenService, ICreditService creditService)
     {
         _db = db;
         _tokenService = tokenService;
+        _creditService = creditService;
     }
 
     public async Task<Result<AuthResponse>> RegisterAsync(RegisterRequest request, CancellationToken ct = default)
@@ -53,6 +56,11 @@ public class AuthService : IAuthService
         _db.Organizations.Add(organization);
         _db.OrganizationMembers.Add(membership);
         await _db.SaveChangesAsync(ct);
+
+        // Real initial credit grant (Phase 14), not a placeholder - a brand
+        // new agency can use "Market This Property" immediately without a
+        // separate purchase step first.
+        await _creditService.EnsureAccountAsync(organization.Id, ct);
 
         return Result<AuthResponse>.Success(await BuildAuthResponseAsync(user, ct));
     }

@@ -23,6 +23,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<ContentItem> ContentItems => Set<ContentItem>();
     public DbSet<AiGeneration> AiGenerations => Set<AiGeneration>();
     public DbSet<MarketingJob> MarketingJobs => Set<MarketingJob>();
+    public DbSet<CreditAccount> CreditAccounts => Set<CreditAccount>();
+    public DbSet<CreditTransaction> CreditTransactions => Set<CreditTransaction>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

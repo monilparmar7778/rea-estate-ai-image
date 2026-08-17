@@ -20,6 +20,8 @@ public interface IApplicationDbContext
     DbSet<ContentItem> ContentItems { get; }
     DbSet<AiGeneration> AiGenerations { get; }
     DbSet<MarketingJob> MarketingJobs { get; }
+    DbSet<CreditAccount> CreditAccounts { get; }
+    DbSet<CreditTransaction> CreditTransactions { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -16,6 +16,7 @@ const EN = {
   'nav.dashboard': 'Dashboard',
   'nav.properties': 'Properties',
   'nav.signOut': 'Sign out',
+  'credits.badgeTitle': 'Your available credit balance',
 
   'dashboard.manageProperties': 'Manage Properties',
   'dashboard.manageSubtitle': 'Add a property, upload photos, and click "✨ Market This Property" to generate its marketing kit.',
@@ -112,6 +113,7 @@ const GU: Record<TranslationKey, string> = {
   'nav.dashboard': 'ડેશબોર્ડ',
   'nav.properties': 'પ્રોપર્ટીઝ',
   'nav.signOut': 'સાઇન આઉટ',
+  'credits.badgeTitle': 'તમારું ઉપલબ્ધ ક્રેડિટ બેલેન્સ',
 
   'dashboard.manageProperties': 'પ્રોપર્ટીઝ મેનેજ કરો',
   'dashboard.manageSubtitle': 'પ્રોપર્ટી ઉમેરો, ફોટા અપલોડ કરો, અને તેની માર્કેટિંગ કિટ બનાવવા માટે "✨ Market This Property" પર ક્લિક કરો.',
@@ -208,6 +210,7 @@ const HI: Record<TranslationKey, string> = {
   'nav.dashboard': 'डैशबोर्ड',
   'nav.properties': 'प्रॉपर्टीज़',
   'nav.signOut': 'साइन आउट',
+  'credits.badgeTitle': 'आपका उपलब्ध क्रेडिट बैलेंस',
 
   'dashboard.manageProperties': 'प्रॉपर्टीज़ प्रबंधित करें',
   'dashboard.manageSubtitle': 'प्रॉपर्टी जोड़ें, फ़ोटो अपलोड करें, और इसकी मार्केटिंग किट बनाने के लिए "✨ Market This Property" पर क्लिक करें.',

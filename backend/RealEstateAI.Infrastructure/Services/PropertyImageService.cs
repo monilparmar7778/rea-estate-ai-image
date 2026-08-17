@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using RealEstateAI.Application.Common;
 using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Common.Models;
+using RealEstateAI.Application.Features.Credits;
 using RealEstateAI.Application.Features.Properties;
 using RealEstateAI.Domain.Entities;
 using RealEstateAI.Domain.Enums;
@@ -18,23 +19,32 @@ public class PropertyImageService : IPropertyImageService
     /// <summary>Never a raw exception message/stack trace - same rule as MarketingJobWorker's failure handling.</summary>
     private const string GenericEnhancementFailureMessage = "Image enhancement failed. Please try again.";
 
+    /// <summary>Set when a photo couldn't even be attempted for lack of credits - see PropertyMarketingContentService's identical message.</summary>
+    private const string InsufficientCreditsMessage = "Insufficient credits. Please add credits to continue.";
+
     private readonly IApplicationDbContext _db;
     private readonly IFileStorageService _fileStorage;
     private readonly IImageEnhancementService _imageEnhancement;
+    private readonly ICreditService _creditService;
     private readonly StorageSettings _settings;
+    private readonly CreditCostOptions _creditCosts;
     private readonly ILogger<PropertyImageService> _logger;
 
     public PropertyImageService(
         IApplicationDbContext db,
         IFileStorageService fileStorage,
         IImageEnhancementService imageEnhancement,
+        ICreditService creditService,
         IOptions<StorageSettings> settings,
+        IOptions<CreditCostOptions> creditCosts,
         ILogger<PropertyImageService> logger)
     {
         _db = db;
         _fileStorage = fileStorage;
         _imageEnhancement = imageEnhancement;
+        _creditService = creditService;
         _settings = settings.Value;
+        _creditCosts = creditCosts.Value;
         _logger = logger;
     }
 
@@ -210,7 +220,7 @@ public class PropertyImageService : IPropertyImageService
         // call", same as a per-asset failure in content generation. The
         // real outcome is always in the returned DTO's EnhancementStatus/
         // EnhancementError, never hidden behind an HTTP error status.
-        await EnhanceCoreAsync(image, ct);
+        await EnhanceCoreAsync(organizationId, image, ct);
         return Result<PropertyImageDto>.Success(ToDto(image));
     }
 
@@ -230,10 +240,11 @@ public class PropertyImageService : IPropertyImageService
 
         foreach (var image in pending)
         {
-            // One photo failing (corrupt file, unsupported edge case) never
-            // aborts the rest of the property's photos - same rule as
+            // One photo failing (corrupt file, unsupported edge case, or
+            // insufficient credits) never aborts the rest of the
+            // property's photos - same rule as
             // IPropertyMarketingContentService.GenerateAsync.
-            if (await EnhanceCoreAsync(image, ct))
+            if (await EnhanceCoreAsync(organizationId, image, ct))
             {
                 enhancedCount++;
             }
@@ -251,11 +262,30 @@ public class PropertyImageService : IPropertyImageService
     /// entity's EnhancementStatus/EnhancementError are always left in a
     /// consistent, saved state either way.
     /// </summary>
-    private async Task<bool> EnhanceCoreAsync(PropertyImage image, CancellationToken ct)
+    private async Task<bool> EnhanceCoreAsync(Guid organizationId, PropertyImage image, CancellationToken ct)
     {
         image.EnhancementStatus = ImageEnhancementStatus.Processing;
         image.EnhancementError = null;
         await _db.SaveChangesAsync(ct);
+
+        // Phase 14: reserve before attempting - never spend real compute on
+        // a photo the org can't afford, and never silently claim it worked.
+        string? reservationKey = null;
+        if (_creditCosts.ImageEnhancement > 0)
+        {
+            reservationKey = $"{image.Id}:{Guid.NewGuid():N}";
+            var reserved = await _creditService.ReserveCreditsAsync(
+                organizationId, _creditCosts.ImageEnhancement, reservationKey,
+                "Image enhancement", referenceType: nameof(PropertyImage), referenceId: image.Id, ct);
+
+            if (!reserved.Succeeded)
+            {
+                image.EnhancementStatus = ImageEnhancementStatus.Failed;
+                image.EnhancementError = InsufficientCreditsMessage;
+                await _db.SaveChangesAsync(ct);
+                return false;
+            }
+        }
 
         var previousProcessedKey = image.ProcessedStorageKey;
 
@@ -281,6 +311,11 @@ public class PropertyImageService : IPropertyImageService
                 await _fileStorage.DeleteAsync(previousProcessedKey, ct);
             }
 
+            if (reservationKey is not null)
+            {
+                await _creditService.ConsumeReservationAsync(organizationId, reservationKey, ct);
+            }
+
             return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -293,6 +328,12 @@ public class PropertyImageService : IPropertyImageService
             image.EnhancementStatus = ImageEnhancementStatus.Failed;
             image.EnhancementError = GenericEnhancementFailureMessage;
             await _db.SaveChangesAsync(ct);
+
+            if (reservationKey is not null)
+            {
+                await _creditService.RefundReservationAsync(organizationId, reservationKey, ct);
+            }
+
             return false;
         }
     }

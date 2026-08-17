@@ -1,8 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Common.Models;
 using RealEstateAI.Application.Features.Content;
+using RealEstateAI.Application.Features.Credits;
 using RealEstateAI.Domain.Entities;
 using RealEstateAI.Domain.Enums;
 
@@ -55,6 +57,9 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
     /// <summary>Never a raw exception message (e.g. ffmpeg's own stderr) - same rule as poster generation.</summary>
     private const string GenericReelVideoFailureMessage = "Reel video generation failed. Please try again.";
 
+    /// <summary>Set on an asset that couldn't even be attempted for lack of credits - never a fake success, never the generic per-type failure message (this one tells the agent exactly what to do).</summary>
+    private const string InsufficientCreditsMessage = "Insufficient credits. Please add credits to continue.";
+
     private readonly IApplicationDbContext _db;
     private readonly IAiContentService _ai;
     private readonly IFileStorageService _fileStorage;
@@ -62,6 +67,8 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
     private readonly ICarouselRenderingService _carouselRenderer;
     private readonly IBrochureRenderingService _brochureRenderer;
     private readonly IReelRenderingService _reelRenderer;
+    private readonly ICreditService _creditService;
+    private readonly CreditCostOptions _creditCosts;
     private readonly ILogger<PropertyMarketingContentService> _logger;
 
     public PropertyMarketingContentService(
@@ -72,6 +79,8 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         ICarouselRenderingService carouselRenderer,
         IBrochureRenderingService brochureRenderer,
         IReelRenderingService reelRenderer,
+        ICreditService creditService,
+        IOptions<CreditCostOptions> creditCosts,
         ILogger<PropertyMarketingContentService> logger)
     {
         _db = db;
@@ -81,6 +90,8 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         _carouselRenderer = carouselRenderer;
         _brochureRenderer = brochureRenderer;
         _reelRenderer = reelRenderer;
+        _creditService = creditService;
+        _creditCosts = creditCosts.Value;
         _logger = logger;
     }
 
@@ -273,6 +284,12 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
 
         asset.Status = MarketingAssetStatus.Processing;
 
+        var reservationKey = await TryReserveAsync(asset, _creditCosts.ContentGeneration, $"Content generation - {asset.AssetType}", ct);
+        if (reservationKey is null)
+        {
+            return; // TryReserveAsync already marked the asset Failed - never attempt (or bill for) work we can't afford
+        }
+
         var generationLog = new AiGeneration
         {
             OrganizationId = asset.OrganizationId,
@@ -304,6 +321,8 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             generationLog.DurationMs = generated.DurationMs;
             generationLog.EstimatedCost = generated.Cost;
             generationLog.Status = MarketingAssetStatus.Completed;
+
+            await ConsumeIfReservedAsync(asset, reservationKey, ct);
         }
         catch (Exception ex)
         {
@@ -314,6 +333,8 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             generationLog.Model = _ai.ModelName;
             generationLog.Status = MarketingAssetStatus.Failed;
             generationLog.ErrorMessage = asset.ErrorMessage;
+
+            await RefundIfReservedAsync(asset, reservationKey, ct);
         }
 
         _db.AiGenerations.Add(generationLog);
@@ -334,6 +355,12 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
     private async Task RenderPosterAsync(MarketingAsset asset, PropertyContentContext context, Property property, CancellationToken ct)
     {
         asset.Status = MarketingAssetStatus.Processing;
+
+        var reservationKey = await TryReserveAsync(asset, _creditCosts.Poster, "Poster generation", ct);
+        if (reservationKey is null)
+        {
+            return;
+        }
 
         try
         {
@@ -365,12 +392,16 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             asset.FileUrl = stored.Url;
             asset.ErrorMessage = null;
             asset.Status = MarketingAssetStatus.Completed;
+
+            await ConsumeIfReservedAsync(asset, reservationKey, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Poster generation failed for MarketingAsset {AssetId}", asset.Id);
             asset.Status = MarketingAssetStatus.Failed;
             asset.ErrorMessage = GenericPosterFailureMessage;
+
+            await RefundIfReservedAsync(asset, reservationKey, ct);
         }
     }
 
@@ -388,6 +419,12 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
     private async Task RenderCarouselImagesAsync(MarketingAsset asset, PropertyContentContext context, Property property, CancellationToken ct)
     {
         asset.Status = MarketingAssetStatus.Processing;
+
+        var reservationKey = await TryReserveAsync(asset, _creditCosts.Carousel, "Carousel generation", ct);
+        if (reservationKey is null)
+        {
+            return;
+        }
 
         var openedStreams = new List<Stream>();
         try
@@ -411,12 +448,16 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
 
             asset.ErrorMessage = null;
             asset.Status = MarketingAssetStatus.Completed;
+
+            await ConsumeIfReservedAsync(asset, reservationKey, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Carousel image generation failed for MarketingAsset {AssetId}", asset.Id);
             asset.Status = MarketingAssetStatus.Failed;
             asset.ErrorMessage = GenericCarouselImagesFailureMessage;
+
+            await RefundIfReservedAsync(asset, reservationKey, ct);
         }
         finally
         {
@@ -439,6 +480,12 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
     private async Task RenderBrochureAsync(MarketingAsset asset, PropertyContentContext context, Property property, CancellationToken ct)
     {
         asset.Status = MarketingAssetStatus.Processing;
+
+        var reservationKey = await TryReserveAsync(asset, _creditCosts.Brochure, "Brochure generation", ct);
+        if (reservationKey is null)
+        {
+            return;
+        }
 
         try
         {
@@ -471,12 +518,16 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             asset.FileUrl = stored.Url;
             asset.ErrorMessage = null;
             asset.Status = MarketingAssetStatus.Completed;
+
+            await ConsumeIfReservedAsync(asset, reservationKey, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Brochure generation failed for MarketingAsset {AssetId}", asset.Id);
             asset.Status = MarketingAssetStatus.Failed;
             asset.ErrorMessage = GenericBrochureFailureMessage;
+
+            await RefundIfReservedAsync(asset, reservationKey, ct);
         }
     }
 
@@ -492,6 +543,12 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
     private async Task RenderReelVideoAsync(MarketingAsset asset, PropertyContentContext context, Property property, CancellationToken ct)
     {
         asset.Status = MarketingAssetStatus.Processing;
+
+        var reservationKey = await TryReserveAsync(asset, _creditCosts.Reel, "Reel video generation", ct);
+        if (reservationKey is null)
+        {
+            return;
+        }
 
         var openedStreams = new List<Stream>();
         try
@@ -511,12 +568,16 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             asset.FileUrl = stored.Url;
             asset.ErrorMessage = null;
             asset.Status = MarketingAssetStatus.Completed;
+
+            await ConsumeIfReservedAsync(asset, reservationKey, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Reel video generation failed for MarketingAsset {AssetId}", asset.Id);
             asset.Status = MarketingAssetStatus.Failed;
             asset.ErrorMessage = GenericReelVideoFailureMessage;
+
+            await RefundIfReservedAsync(asset, reservationKey, ct);
         }
         finally
         {
@@ -525,6 +586,62 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
                 await stream.DisposeAsync();
             }
         }
+    }
+
+    /// <summary>
+    /// Reserves the given cost against the asset's organization before an
+    /// expensive operation runs (Phase 14 - see docs/BILLING.md). On
+    /// insufficient credits, marks the asset Failed with an honest message
+    /// and returns null - the caller must stop immediately and never
+    /// attempt (or claim success for) work it can't charge for. A fresh
+    /// reservation key is minted per attempt (a regenerate is deliberately
+    /// a new billable event, never silently free); the returned key must
+    /// be passed to exactly one of ConsumeIfReservedAsync/
+    /// RefundIfReservedAsync once the outcome is known. A configured cost
+    /// of zero (or less) is treated as "free" - no reservation is made,
+    /// and the sentinel empty string is returned so the caller's null
+    /// check still distinguishes "proceed" from "insufficient credits".
+    /// </summary>
+    private async Task<string?> TryReserveAsync(MarketingAsset asset, int cost, string operationLabel, CancellationToken ct)
+    {
+        if (cost <= 0)
+        {
+            return string.Empty;
+        }
+
+        var reservationKey = $"{asset.Id}:{Guid.NewGuid():N}";
+        var reserved = await _creditService.ReserveCreditsAsync(
+            asset.OrganizationId, cost, reservationKey, $"{operationLabel} ({asset.Language})",
+            referenceType: nameof(MarketingAsset), referenceId: asset.Id, ct);
+
+        if (reserved.Succeeded)
+        {
+            return reservationKey;
+        }
+
+        asset.Status = MarketingAssetStatus.Failed;
+        asset.ErrorMessage = InsufficientCreditsMessage;
+        return null;
+    }
+
+    private async Task ConsumeIfReservedAsync(MarketingAsset asset, string reservationKey, CancellationToken ct)
+    {
+        if (reservationKey.Length == 0)
+        {
+            return; // the "free" sentinel from TryReserveAsync - nothing was ever reserved
+        }
+
+        await _creditService.ConsumeReservationAsync(asset.OrganizationId, reservationKey, ct);
+    }
+
+    private async Task RefundIfReservedAsync(MarketingAsset asset, string reservationKey, CancellationToken ct)
+    {
+        if (reservationKey.Length == 0)
+        {
+            return;
+        }
+
+        await _creditService.RefundReservationAsync(asset.OrganizationId, reservationKey, ct);
     }
 
     private record GeneratedItem(int Sequence, string? Label, string Content);

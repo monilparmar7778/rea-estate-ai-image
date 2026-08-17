@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Features.Auth;
 using RealEstateAI.Application.Features.Content;
+using RealEstateAI.Application.Features.Credits;
 using RealEstateAI.Application.Features.MarketingJobs;
 using RealEstateAI.Application.Features.Properties;
 using RealEstateAI.Infrastructure.Ai;
@@ -34,11 +35,13 @@ public static class DependencyInjection
 
         services.Configure<JwtSettings>(configuration.GetSection("Jwt"));
         services.Configure<StorageSettings>(configuration.GetSection("Storage"));
+        services.Configure<CreditCostOptions>(configuration.GetSection("CreditCosts"));
 
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<ICreditService, CreditService>();
         services.AddScoped<IPropertyService, PropertyService>();
         services.AddScoped<IPropertyImageService, PropertyImageService>();
         services.AddScoped<IPropertyMarketingContentService, PropertyMarketingContentService>();

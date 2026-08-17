@@ -1,27 +1,103 @@
 # Billing & Credits
 
-**Status: not yet implemented.**
+## Credits (Phase 14 - done)
 
-## Planned design
+Every organization has exactly one `CreditAccount` (created lazily via
+`ICreditService.EnsureAccountAsync` - eagerly at registration in practice,
+see `AuthService.RegisterAsync`), seeded with a configurable
+`CreditCosts:InitialGrant` (default 500). Every expensive operation is
+metered against it:
 
-- **Credits:** every AI operation (marketing kit, image enhancement,
-  virtual staging, poster, carousel, brochure, reel) consumes credits via
-  `ICreditService` (`GetBalance`, `ReserveCredits`, `ConsumeCredits`,
-  `RefundCredits`, `AddCredits`). Credits are **reserved** before a job
-  runs and **refunded automatically** if generation fails, so a failed AI
-  call never silently costs the agent credits. Retries must not
-  double-charge — reservation needs an idempotency key per job/attempt.
-- **Credit pricing** lives in configuration/admin settings, never
-  hardcoded in the frontend.
-- **Plans:** Free (1 property), Starter (₹499/mo), Professional (₹999/mo),
-  Agency (₹1999/mo) — these are *suggested starting prices*, not final;
-  plan pricing must be configurable, not hardcoded.
-- **Payments:** `IPaymentService` abstraction with `MockPaymentService`
+| Operation | Cost (default, `CreditCosts` config) |
+|---|---|
+| Content generation (one AI text call - Description, a caption, a calendar day, etc. - charged per asset, not per batch) | 2 |
+| Image enhancement (per photo) | 3 |
+| Poster | 5 |
+| Instagram Carousel | 8 |
+| Brochure PDF | 10 |
+| Reel video | 15 |
+
+None of this is hardcoded at the call site - `PropertyMarketingContentService`
+and `PropertyImageService` both read `IOptions<CreditCostOptions>`
+(`RealEstateAI.Infrastructure/Services/CreditCostOptions.cs`, bound from
+`appsettings.json`'s `CreditCosts` section).
+
+### Reserve → Consume/Refund
+
+Credits are **reserved before the expensive operation runs, not charged
+after it succeeds** - `ICreditService.ReserveCreditsAsync` atomically
+checks the balance and deducts it in one `UPDATE ... WHERE Balance >=
+amount` (the same conditional-update pattern `MarketingJobService`
+established for atomic status transitions - never a read-then-write race).
+If the org can't afford it, nothing is attempted: the asset/photo is
+marked `Failed` immediately with `"Insufficient credits. Please add
+credits to continue."` - a real, honest failure, never a fake success and
+never silently free work.
+
+Once the reservation succeeds, the actual work runs:
+
+- On success, `ConsumeReservationAsync` finalizes the reservation - no
+  further balance change, since the deduction already happened at Reserve
+  time.
+- On failure (AI provider outage, a bad photo, `ffmpeg` timing out, ...),
+  `RefundReservationAsync` credits the reserved amount back. **A failed
+  operation never costs the agent credits** - this is the whole reason the
+  reserve/consume/refund split exists instead of a simpler "charge on
+  success" model, which would still be atomic but would make "insufficient
+  balance discovered only after doing free, unbillable work" a real
+  failure mode instead of one this design closes structurally.
+
+Every reservation carries a `ReservationKey` - unique per
+`(OrganizationId, ReservationKey)` at the database level (a filtered
+unique index, `CreditTransactionConfiguration`), not just an
+application-layer check. A retried `ReserveCreditsAsync` call with the
+same key returns the original reservation instead of deducting twice.
+Callers mint a fresh key per real attempt (`{assetId}:{Guid.NewGuid()}`) -
+a regenerate is a deliberately new billable event, so it charges again;
+what the key protects against is the same attempt somehow being charged
+twice (a genuine race is closed by catching the unique-index violation and
+returning the winner's reservation, refunding the loser's already-taken
+balance back).
+
+### Phase 13 interaction
+
+Phase 13's idempotency (an already-`Completed` asset is skipped on a plain
+"Market This Property" click) and Phase 14's credit reservation compose
+correctly for free: `TryReserveAsync` is only ever called from inside
+`PopulateAssetAsync`/`Render*Async`, which Phase 13's skip-if-Completed
+check in `GenerateAsync` never even calls for an asset that's already
+done. A skipped asset costs nothing, by construction, not by a special
+case.
+
+### What's exposed today
+
+`GET /api/credits` (balance) and `GET /api/credits/transactions`
+(paginated ledger) - both org-scoped, read-only. The frontend header shows
+the real live balance (refetched on every route change) via a small
+`CreditService`/`CreditsController` pair - see `AppHeaderComponent`.
+
+`ICreditService.AddCreditsAsync` (Purchase/generic Refund) and
+`AdminAdjustAsync` (manual correction, positive or negative, still never
+allowed to push the balance negative) exist and are tested directly, but
+aren't reachable via a public API endpoint yet - `AddCreditsAsync` needs a
+real payment flow behind it (Phase 16, Razorpay Billing) and
+`AdminAdjustAsync` needs an operator-only surface (Phase 20, Admin
+Dashboard). Wiring the service methods now, ahead of their UI, is a
+deliberate ordering choice - it means Phase 16/20 only need to add a
+controller action, not touch the ledger logic.
+
+## Planned (not yet implemented)
+
+- **Payments:** `IBillingService` abstraction with `MockBillingService`
   (dev default, no external credentials required) and
-  `RazorpayPaymentService` for production.
+  `RazorpayBillingService` for production - Phase 16.
+- **Plans:** Free (1 property), Starter (₹499/mo), Professional (₹999/mo),
+  Agency (₹1999/mo) - suggested starting prices, not final; plan pricing
+  must stay configurable, not hardcoded - Phase 17.
 
-## Entities (planned, not yet migrated)
+## Entities
 
-`CreditTransaction`, `UsageRecord`, `Plan`, `Subscription`, `Payment`,
-`Invoice` — all scoped to `OrganizationId` like every other business table
-(see [DATABASE.md](DATABASE.md)).
+`CreditAccount`, `CreditTransaction` - see [DATABASE.md](DATABASE.md).
+Planned but not yet migrated: `Plan`, `Subscription`, `Payment`,
+`Invoice` - all scoped to `OrganizationId` like every other business
+table.

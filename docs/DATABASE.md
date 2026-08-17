@@ -18,6 +18,8 @@ PostgreSQL via EF Core Code-First migrations
 | `ContentItems` | Line items of a structured `MarketingAsset` (carousel slides / calendar days) | `MarketingAssetId` (indexed), `SequenceNumber`, `Label`, `Content` |
 | `AiGenerations` | Audit/cost-tracking row per AI call, success or failure | `OrganizationId`, `PropertyId` (both indexed), `Provider`, `Model`, `Operation`, `Status`, `DurationMs`, `EstimatedCost` |
 | `MarketingJobs` | One "Market This Property" background run | `OrganizationId`+`PropertyId` (composite index), `OrganizationId`+`Status` (composite index), `CreatedAt` (indexed), `Status`, `CurrentStep`, `ProgressPercentage`, `RetryCount`, `ForceRegenerate` (Phase 13 - default `false`, see AI.md's "Unified Marketing Kit") |
+| `CreditAccounts` | One organization's spendable credit balance (Phase 14) | `OrganizationId` (unique index - exactly one account per org), `Balance` |
+| `CreditTransactions` | Auditable credit ledger entry - every balance change, ever (Phase 14) | `OrganizationId` (indexed), `Type`, `Amount`, `BalanceAfter`, `ReservationKey`+`ReservationStatus` (a Usage row's reserve/consume/refund lifecycle - see BILLING.md), `(OrganizationId, ReservationKey)` unique where `ReservationKey IS NOT NULL` |
 
 All primary keys are `uuid` (GUID), generated client-side
 (`Guid.NewGuid()` in `BaseEntity`). `AuditableEntity` adds `CreatedAt` /
@@ -73,10 +75,11 @@ filter on portably.
 
 ## Planned tables (not yet migrated)
 
-`CreditTransaction`, `UsageRecord`, `Plan`, `Subscription`, `Payment`,
-`Invoice`, `AuditLog` — per the product spec, every business table carries
-an `OrganizationId` foreign key with an index, to enforce and make cheap
-the multi-tenant isolation queries.
+`Plan`, `Subscription`, `Payment`, `Invoice`, `AuditLog` — per the product
+spec, every business table carries an `OrganizationId` foreign key with an
+index, to enforce and make cheap the multi-tenant isolation queries.
+(`CreditAccount`/`CreditTransaction` were on this list too — Phase 14
+migrated them, see the table above and [BILLING.md](BILLING.md).)
 
 ## Running migrations
 

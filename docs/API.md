@@ -145,6 +145,17 @@ four asset types where `textContent` stays empty; see [AI.md](AI.md)'s
 "Poster Generator", "Instagram Carousel Generator", "Brochure PDF", and
 "Reel Video Generator".
 
+### Credits (`/api/credits`)
+
+Same org-scoping rules as everything else. Read-only for now - see
+[BILLING.md](BILLING.md) for the full reserve/consume/refund lifecycle and
+what's deliberately not exposed here yet (purchase, admin adjustment).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/credits` | The caller's organization's `CreditAccountDto` (`organizationId`, `balance`, ...). Auto-provisions with the configured initial grant on first call if somehow missing. |
+| GET | `/credits/transactions?page=&pageSize=` | Paginated ledger, newest first. `pageSize` clamped to 1–100. |
+
 ### System
 
 | Method | Path | Description |
@@ -164,12 +175,11 @@ stack trace.
 
 ## Planned endpoints (not yet implemented)
 
-Public `/property/{slug}`; admin routes; billing/credits routes (Phases
-8-12 now cover photo enhancement, poster images, carousel images, the
-brochure PDF, and reel video rendering respectively - the full "Market
-This Property" media pipeline from the original product spec is
-implemented). See the product spec's Phase 13+ for the full intended
-surface. (The SignalR
+Public `/property/{slug}`; admin routes; credit purchase (needs Phase 16's
+real payment integration) and admin credit adjustment (needs Phase 20's
+Admin Dashboard) - the service methods behind both already exist
+(`ICreditService.AddCreditsAsync`/`AdminAdjustAsync`, see
+[BILLING.md](BILLING.md)), just not a controller action yet. (The SignalR
 `MarketingJobHub` mentioned in earlier drafts of this doc already shipped
 in Phase 7 — see [AI.md](AI.md) — the frontend just polls instead of using
 it, a V1 choice, not a missing endpoint.)
