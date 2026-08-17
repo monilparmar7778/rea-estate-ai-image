@@ -36,5 +36,13 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./features/properties/property-detail/property-detail.component').then((m) => m.PropertyDetailComponent),
   },
+  {
+    // Phase 18: the public property landing page - deliberately no
+    // authGuard and outside the authenticated app shell (no app-header).
+    // Singular "property" (not "properties") so it can never collide with
+    // the authenticated /properties/:id route above.
+    path: 'property/:slug',
+    loadComponent: () => import('./features/public/property-landing/property-landing.component').then((m) => m.PropertyLandingComponent),
+  },
   { path: '**', redirectTo: 'login' },
 ];

@@ -610,6 +610,9 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Locality")
                         .IsRequired()
                         .HasMaxLength(150)

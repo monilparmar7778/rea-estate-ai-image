@@ -40,6 +40,16 @@ public class Property : AuditableEntity
     /// <summary>Unique, URL-safe identifier used by the public /property/{slug} page.</summary>
     public string Slug { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Phase 18: whether this listing is visible on its public /property/{slug}
+    /// page. Deliberately separate from Status (internal workflow state,
+    /// e.g. Draft/Active/Sold) - an agent controls public visibility
+    /// explicitly rather than it being implied by the listing's internal
+    /// stage. Defaults false: a brand-new property is private until the
+    /// agent chooses to publish it.
+    /// </summary>
+    public bool IsPublished { get; set; }
+
     public ICollection<PropertyImage> Images { get; set; } = new List<PropertyImage>();
     public ICollection<PropertyAmenity> Amenities { get; set; } = new List<PropertyAmenity>();
 }

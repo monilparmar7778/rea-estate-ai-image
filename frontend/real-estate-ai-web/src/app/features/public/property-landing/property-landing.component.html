@@ -1,0 +1,125 @@
+<div class="min-h-screen bg-slate-50">
+  <header class="bg-white border-b border-slate-200">
+    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
+      <span class="text-lg font-bold text-slate-900">RealEstateAI</span>
+      <app-language-selector />
+    </div>
+  </header>
+
+  @if (loading()) {
+    <div class="max-w-4xl mx-auto px-4 py-16 text-center text-slate-500">{{ lang.t('public.loading') }}</div>
+  } @else if (notFound()) {
+    <div class="max-w-4xl mx-auto px-4 py-16 text-center">
+      <p class="text-xl font-semibold text-slate-700">{{ lang.t('public.notFound') }}</p>
+      <p class="text-slate-500 mt-2">{{ lang.t('public.notFoundHint') }}</p>
+    </div>
+  } @else if (property()) {
+    <div class="max-w-4xl mx-auto px-4 py-6">
+      <!-- Photo gallery -->
+      @if (property()!.images.length > 0) {
+        <div class="rounded-xl overflow-hidden bg-black">
+          <img [src]="property()!.images[activeImageIndex()].url" [alt]="property()!.title" class="w-full max-h-[28rem] object-contain bg-black" />
+        </div>
+        @if (property()!.images.length > 1) {
+          <div class="flex gap-2 mt-2 overflow-x-auto pb-1">
+            @for (img of property()!.images; track $index) {
+              <button type="button" (click)="selectImage($index)" class="shrink-0">
+                <img [src]="img.url" [alt]="''"
+                  [class]="$index === activeImageIndex() ? 'h-16 w-16 object-cover rounded-lg ring-2 ring-brand-600' : 'h-16 w-16 object-cover rounded-lg opacity-70'" />
+              </button>
+            }
+          </div>
+        }
+      } @else {
+        <div class="rounded-xl bg-gradient-to-br from-brand-600 to-brand-800 h-64 flex items-center justify-center text-white text-lg font-medium">
+          {{ property()!.title }}
+        </div>
+      }
+
+      <!-- Headline -->
+      <div class="mt-6 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+        <div>
+          <h1 class="text-2xl font-bold text-slate-900">{{ property()!.title }}</h1>
+          <p class="text-slate-500">{{ property()!.locality }}, {{ property()!.city }}</p>
+        </div>
+        <p class="text-2xl font-bold text-brand-700 whitespace-nowrap">{{ formatIndianCurrency(property()!.price) }}</p>
+      </div>
+
+      <!-- Key facts -->
+      <div class="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
+        @if (property()!.bhk) {
+          <div class="bg-white border border-slate-200 rounded-xl p-4 text-center">
+            <p class="text-lg font-bold text-slate-900">{{ property()!.bhk }} BHK</p>
+            <p class="text-xs text-slate-400">{{ lang.t('public.bhk') }}</p>
+          </div>
+        }
+        <div class="bg-white border border-slate-200 rounded-xl p-4 text-center">
+          <p class="text-lg font-bold text-slate-900">{{ property()!.area }} {{ property()!.areaUnit === 'SqFt' ? 'sq.ft' : 'sq.yd' }}</p>
+          <p class="text-xs text-slate-400">{{ lang.t('public.area') }}</p>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-xl p-4 text-center">
+          <p class="text-lg font-bold text-slate-900">{{ formatPropertyType(property()!.propertyType) }}</p>
+          <p class="text-xs text-slate-400">{{ lang.t('public.type') }}</p>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-xl p-4 text-center">
+          <p class="text-lg font-bold text-slate-900">{{ formatTransactionType(property()!.transactionType) }}</p>
+          <p class="text-xs text-slate-400">{{ lang.t('public.for') }}</p>
+        </div>
+      </div>
+
+      <!-- CTAs -->
+      <div class="mt-4 flex flex-wrap gap-3">
+        @if (property()!.contactPhone) {
+          <a [href]="'tel:' + property()!.contactPhone"
+            class="flex-1 min-w-[9rem] text-center bg-brand-600 text-white font-semibold px-5 py-3 rounded-xl hover:bg-brand-700 transition">
+            📞 {{ lang.t('public.contact') }}
+          </a>
+          <a [href]="whatsAppUrl(property()!.contactPhone!)" target="_blank" rel="noopener"
+            class="flex-1 min-w-[9rem] text-center bg-emerald-600 text-white font-semibold px-5 py-3 rounded-xl hover:bg-emerald-700 transition">
+            💬 {{ lang.t('public.whatsapp') }}
+          </a>
+        }
+        <button type="button" (click)="share()"
+          class="flex-1 min-w-[9rem] text-center bg-white border border-slate-300 text-slate-700 font-semibold px-5 py-3 rounded-xl hover:bg-slate-50 transition">
+          @if (shareCopied()) {
+            {{ lang.t('public.linkCopied') }}
+          } @else {
+            🔗 {{ lang.t('public.share') }}
+          }
+        </button>
+      </div>
+
+      <!-- Description -->
+      @if (property()!.description) {
+        <div class="mt-6 bg-white border border-slate-200 rounded-xl p-5">
+          <h2 class="font-semibold text-slate-900 mb-2">{{ lang.t('public.description') }}</h2>
+          <p class="text-slate-700 whitespace-pre-line">{{ property()!.description }}</p>
+        </div>
+      }
+
+      <!-- Amenities -->
+      @if (property()!.amenities.length > 0) {
+        <div class="mt-4 bg-white border border-slate-200 rounded-xl p-5">
+          <h2 class="font-semibold text-slate-900 mb-3">{{ lang.t('public.amenities') }}</h2>
+          <div class="flex flex-wrap gap-2">
+            @for (amenity of property()!.amenities; track amenity) {
+              <span class="text-sm bg-slate-100 text-slate-700 rounded-full px-3 py-1">{{ amenity }}</span>
+            }
+          </div>
+        </div>
+      }
+
+      <!-- Details -->
+      <div class="mt-4 bg-white border border-slate-200 rounded-xl p-5">
+        <h2 class="font-semibold text-slate-900 mb-3">{{ lang.t('public.details') }}</h2>
+        <dl class="grid grid-cols-2 sm:grid-cols-3 gap-y-3 text-sm">
+          @for (row of detailRows(); track row.label) {
+            <div><dt class="text-slate-400">{{ row.label }}</dt><dd class="text-slate-900">{{ row.value }}</dd></div>
+          }
+        </dl>
+      </div>
+
+      <p class="mt-6 text-center text-xs text-slate-400">{{ lang.t('public.listedBy') }} {{ property()!.organizationName }}</p>
+    </div>
+  }
+</div>

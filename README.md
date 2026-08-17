@@ -37,7 +37,8 @@ check before relying on it.**
 | 15 | Usage Metering (every metered operation's credit ledger row now also carries real Provider/Model/DurationMs/ErrorMessage, recorded when the reservation is finalized - one real record per operation, not a parallel duplicate table; queryable today via `GET /api/credits/transactions`, ready for Phase 20/21's admin/analytics UI to build on) | ✅ Done, tested end-to-end |
 | 16 | Razorpay Billing (a real `IBillingService`/`RazorpayBillingService`/`MockBillingService` credit-purchase flow - order creation, server-side signature verification, a real signed webhook handler, and refunds with best-effort credit clawback; credits are only ever granted after an independently-recomputed signature matches, never on a client's word; `RazorpayBillingService` is implemented against Razorpay's real documented API but unverified against a live account - no credentials available here, honestly disclosed in BILLING.md; no frontend checkout UI yet, deliberately deferred) | ✅ Backend done, tested end-to-end |
 | 17 | Subscription Plans (4 real, database-backed, configurable plans - Free/Starter/Professional/Agency - price/credits/limits all data, never hardcoded; every org defaults to Free at registration; upgrade/downgrade is immediate; monthly credit renewal and plan expiry are handled by a lazy on-read check, no scheduler needed; the property-count limit is enforced for real inside `PropertyService.CreateAsync` - not a hidden frontend button - returning a real 403; found and fixed a real pre-existing bug where the properties controller never checked its create call for failure) | ✅ Backend done, tested end-to-end |
-| 18+ | Public property pages, admin, analytics | 🚧 Not started |
+| 18 | Public Property Landing Page (a real, anonymous `/property/{slug}` page - photos, price/BHK/area, amenities, description, real Contact/WhatsApp/Share CTAs - backed by a deliberately separate, minimal public API shape that never exposes internal ids, organization internals, or the exact address; publish/unpublish is a real backend-enforced toggle, defaulting private; a real Angular 19 compiler quirk was found and worked around while building it - see PUBLIC_PAGES.md) | ✅ Done, tested end-to-end |
+| 19+ | Secure downloads, admin, analytics | 🚧 Not started |
 
 Everything marked ✅ has been built for real, compiled, and verified against
 a live Postgres database (not mocked out) — see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
@@ -118,6 +119,7 @@ and only switches to Gemini when a key is configured. See
 - [SECURITY.md](docs/SECURITY.md)
 - [DEPLOYMENT.md](docs/DEPLOYMENT.md)
 - [BILLING.md](docs/BILLING.md)
+- [PUBLIC_PAGES.md](docs/PUBLIC_PAGES.md)
 
 ## License
 

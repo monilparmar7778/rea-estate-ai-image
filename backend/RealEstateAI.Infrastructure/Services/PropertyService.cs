@@ -112,6 +112,34 @@ public class PropertyService : IPropertyService
         return Result<bool>.Success(true);
     }
 
+    public async Task<Result<PropertyDto>> PublishAsync(Guid organizationId, Guid propertyId, CancellationToken ct = default)
+    {
+        var property = await FindOwnedAsync(organizationId, propertyId, ct);
+        if (property is null)
+        {
+            return Result<PropertyDto>.Failure("Property not found.");
+        }
+
+        property.IsPublished = true;
+        await _db.SaveChangesAsync(ct);
+
+        return Result<PropertyDto>.Success(ToDto(property));
+    }
+
+    public async Task<Result<PropertyDto>> UnpublishAsync(Guid organizationId, Guid propertyId, CancellationToken ct = default)
+    {
+        var property = await FindOwnedAsync(organizationId, propertyId, ct);
+        if (property is null)
+        {
+            return Result<PropertyDto>.Failure("Property not found.");
+        }
+
+        property.IsPublished = false;
+        await _db.SaveChangesAsync(ct);
+
+        return Result<PropertyDto>.Success(ToDto(property));
+    }
+
     /// <summary>
     /// Loads a property only if it belongs to the caller's organization -
     /// the single choke point every read/write goes through, so a property
@@ -160,7 +188,7 @@ public class PropertyService : IPropertyService
     private static PropertyDto ToDto(Property p) => new(
         p.Id, p.Title, p.Slug, p.PropertyType, p.TransactionType, p.Bhk, p.Price, p.Area, p.AreaUnit,
         p.City, p.Locality, p.Address, p.Description, p.Furnishing, p.Floor, p.TotalFloors, p.Bedrooms,
-        p.Bathrooms, p.Parking, p.ReraNumber, p.BuilderName, p.PossessionDate, p.Status,
+        p.Bathrooms, p.Parking, p.ReraNumber, p.BuilderName, p.PossessionDate, p.Status, p.IsPublished,
         p.Amenities.Select(a => a.Name).ToList(),
         p.Images.OrderBy(i => i.DisplayOrder).Select(i => new PropertyImageDto(
             i.Id, i.ProcessedUrl ?? i.OriginalUrl, i.ThumbnailUrl, i.ProcessedUrl, i.EnhancementStatus, i.EnhancementError, i.DisplayOrder, i.IsCover)).ToList(),

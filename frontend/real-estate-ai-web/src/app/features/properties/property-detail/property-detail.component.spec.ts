@@ -24,7 +24,7 @@ function makeImage(overrides: Partial<PropertyImage>): PropertyImage {
   };
 }
 
-function makeProperty(images: PropertyImage[]): Property {
+function makeProperty(images: PropertyImage[], overrides: Partial<Property> = {}): Property {
   return {
     id: PROPERTY_ID,
     title: '3 BHK Apartment',
@@ -49,10 +49,12 @@ function makeProperty(images: PropertyImage[]): Property {
     builderName: null,
     possessionDate: null,
     status: 'Active',
+    isPublished: false,
     amenities: [],
     images,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
+    ...overrides,
   } as Property;
 }
 
@@ -84,12 +86,12 @@ describe('PropertyDetailComponent (Phase 8 - image enhancement)', () => {
   });
 
   /** Flushes the property load plus the child <app-marketing-content>'s own initial requests. */
-  function createAndFlush(images: PropertyImage[]) {
+  function createAndFlush(images: PropertyImage[], propertyOverrides: Partial<Property> = {}) {
     fixture = TestBed.createComponent(PropertyDetailComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
 
-    httpMock.expectOne(PROPERTY_URL).flush(makeProperty(images));
+    httpMock.expectOne(PROPERTY_URL).flush(makeProperty(images, propertyOverrides));
     fixture.detectChanges();
 
     httpMock.expectOne(CONTENT_URL).flush([]);
@@ -144,5 +146,29 @@ describe('PropertyDetailComponent (Phase 8 - image enhancement)', () => {
     enhanceReq.flush({ error: 'Image not found.' }, { status: 404, statusText: 'Not Found' });
 
     expect(component.enhancingImageIds().has('img-1')).toBe(false);
+  });
+
+  it('Phase 18: togglePublish() calls the real publish endpoint for an unpublished property and updates state from the response', () => {
+    createAndFlush([]);
+    expect(component.property()!.isPublished).toBe(false);
+
+    component.togglePublish();
+    const publishReq = httpMock.expectOne(`${PROPERTY_URL}/publish`);
+    expect(publishReq.request.method).toBe('POST');
+    publishReq.flush(makeProperty([], { isPublished: true }));
+
+    expect(component.property()!.isPublished).toBe(true);
+    expect(component.publishing()).toBe(false);
+  });
+
+  it('Phase 18: togglePublish() calls unpublish for an already-published property', () => {
+    createAndFlush([], { isPublished: true });
+
+    component.togglePublish();
+    const unpublishReq = httpMock.expectOne(`${PROPERTY_URL}/unpublish`);
+    expect(unpublishReq.request.method).toBe('POST');
+    unpublishReq.flush(makeProperty([], { isPublished: false }));
+
+    expect(component.property()!.isPublished).toBe(false);
   });
 });

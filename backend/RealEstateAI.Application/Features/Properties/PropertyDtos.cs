@@ -42,6 +42,7 @@ public record PropertyDto(
     string? BuilderName,
     DateTime? PossessionDate,
     PropertyStatus Status,
+    bool IsPublished,
     IReadOnlyList<string> Amenities,
     IReadOnlyList<PropertyImageDto> Images,
     DateTime CreatedAt,

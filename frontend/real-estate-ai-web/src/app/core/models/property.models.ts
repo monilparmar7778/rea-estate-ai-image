@@ -60,6 +60,8 @@ export interface Property {
   builderName: string | null;
   possessionDate: string | null;
   status: PropertyStatus;
+  /** Phase 18: whether this listing is visible on its public /property/{slug} page. */
+  isPublished: boolean;
   amenities: string[];
   images: PropertyImage[];
   createdAt: string;

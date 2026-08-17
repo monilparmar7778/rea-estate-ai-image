@@ -105,6 +105,30 @@ public class PropertiesController : ControllerBase
         return result.Succeeded ? NoContent() : NotFound(new { error = result.Error });
     }
 
+    [HttpPost("{id:guid}/publish")]
+    public async Task<IActionResult> Publish(Guid id, CancellationToken ct)
+    {
+        if (!TryGetOrganizationId(out var organizationId, out var forbidden))
+        {
+            return forbidden;
+        }
+
+        var result = await _propertyService.PublishAsync(organizationId, id, ct);
+        return result.Succeeded ? Ok(result.Value) : NotFound(new { error = result.Error });
+    }
+
+    [HttpPost("{id:guid}/unpublish")]
+    public async Task<IActionResult> Unpublish(Guid id, CancellationToken ct)
+    {
+        if (!TryGetOrganizationId(out var organizationId, out var forbidden))
+        {
+            return forbidden;
+        }
+
+        var result = await _propertyService.UnpublishAsync(organizationId, id, ct);
+        return result.Succeeded ? Ok(result.Value) : NotFound(new { error = result.Error });
+    }
+
     private bool TryGetOrganizationId(out Guid organizationId, out IActionResult forbiddenResult)
     {
         if (_currentUser.OrganizationId is { } id)

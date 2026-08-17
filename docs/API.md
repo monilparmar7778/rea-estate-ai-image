@@ -30,6 +30,8 @@ plan limit, not cross-org access.)
 | GET | `/properties/{id}` | Full property detail, including amenities. |
 | POST | `/properties` | Create. Auto-generates a unique slug from title+city. `403` if the organization is at its plan's property limit (Phase 17 - see [BILLING.md](BILLING.md)), body `{ "error": "..." }` naming the limit and suggesting an upgrade. |
 | PUT | `/properties/{id}` | Full update (replace). |
+| POST | `/properties/{id}/publish` | Phase 18: makes the listing visible on its public `/property/{slug}` page. |
+| POST | `/properties/{id}/unpublish` | Phase 18: hides it again. |
 | DELETE | `/properties/{id}` | Delete (cascades to its amenities/images). |
 
 Enums (`propertyType`, `transactionType`, `areaUnit`, `furnishing`,
@@ -187,6 +189,15 @@ how the property-limit entitlement is actually enforced server-side.
 | POST | `/subscriptions/change-plan` | Body: `{ "planId": "..." }`. Immediate upgrade/downgrade, no proration in V1. |
 | POST | `/subscriptions/cancel` | No body. Marks `Cancelled` - entitlements still apply until the current paid period ends. `400` for the Free plan (nothing to cancel). |
 
+### Public Properties (`/api/public/properties`)
+
+No auth, no organization scoping - the one deliberately anonymous
+property endpoint in this API. See [PUBLIC_PAGES.md](PUBLIC_PAGES.md).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/public/properties/{slug}` | The published listing's `PublicPropertyDto` - a deliberately different, smaller shape than the authenticated `PropertyDto` (no ids, no `OrganizationId`, no internal `Status`, no exact address). `404` for both an unknown slug and an unpublished one - indistinguishable, by design. |
+
 ### System
 
 | Method | Path | Description |
@@ -206,11 +217,12 @@ stack trace.
 
 ## Planned endpoints (not yet implemented)
 
-Public `/property/{slug}`; admin routes; admin credit adjustment (needs
-Phase 20's Admin Dashboard) - the service method already exists
-(`ICreditService.AdminAdjustAsync`, see [BILLING.md](BILLING.md)), just
-not a controller action yet. Credit purchase shipped in Phase 16 (see
-`/billing` above). (The SignalR `MarketingJobHub` mentioned in earlier
-drafts of this doc already shipped in Phase 7 — see [AI.md](AI.md) — the
-frontend just polls instead of using it, a V1 choice, not a missing
+Admin routes; admin credit adjustment (needs Phase 20's Admin Dashboard) -
+the service method already exists (`ICreditService.AdminAdjustAsync`, see
+[BILLING.md](BILLING.md)), just not a controller action yet. Credit
+purchase shipped in Phase 16 (see `/billing` above); the public
+`/property/{slug}` page shipped in Phase 18 (see `/public/properties`
+above). (The SignalR `MarketingJobHub` mentioned in earlier drafts of
+this doc already shipped in Phase 7 — see [AI.md](AI.md) — the frontend
+just polls instead of using it, a V1 choice, not a missing
 endpoint.)

@@ -29,6 +29,7 @@ export class PropertyDetailComponent {
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly deleting = signal(false);
+  readonly publishing = signal(false);
   readonly uploading = signal(false);
   readonly uploadError = signal<string | null>(null);
   readonly dragOver = signal(false);
@@ -73,6 +74,25 @@ export class PropertyDetailComponent {
       error: () => {
         this.deleting.set(false);
         this.error.set('Unable to delete this property.');
+      },
+    });
+  }
+
+  /** Phase 18: toggles whether this listing is visible on its real public /property/{slug} page - a real backend call, not a local-only flag flip. */
+  togglePublish() {
+    const property = this.property();
+    if (!property) return;
+
+    this.publishing.set(true);
+    const request = property.isPublished ? this.propertyService.unpublish(property.id) : this.propertyService.publish(property.id);
+    request.subscribe({
+      next: (updated) => {
+        this.property.set(updated);
+        this.publishing.set(false);
+      },
+      error: () => {
+        this.publishing.set(false);
+        this.error.set(this.lang.t('common.error'));
       },
     });
   }

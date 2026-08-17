@@ -14,4 +14,9 @@ public interface IPropertyService
     Task<Result<PropertyDto>> CreateAsync(Guid organizationId, UpsertPropertyRequest request, CancellationToken ct = default);
     Task<Result<PropertyDto>> UpdateAsync(Guid organizationId, Guid propertyId, UpsertPropertyRequest request, CancellationToken ct = default);
     Task<Result<bool>> DeleteAsync(Guid organizationId, Guid propertyId, CancellationToken ct = default);
+
+    /// <summary>Phase 18: makes the listing visible on its public /property/{slug} page.</summary>
+    Task<Result<PropertyDto>> PublishAsync(Guid organizationId, Guid propertyId, CancellationToken ct = default);
+
+    Task<Result<PropertyDto>> UnpublishAsync(Guid organizationId, Guid propertyId, CancellationToken ct = default);
 }

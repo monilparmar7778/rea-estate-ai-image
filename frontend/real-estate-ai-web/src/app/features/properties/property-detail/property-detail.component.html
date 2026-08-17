@@ -15,6 +15,12 @@
           <p class="text-slate-500">{{ p.locality }}, {{ p.city }}</p>
         </div>
         <div class="flex gap-2 shrink-0">
+          <button (click)="togglePublish()" [disabled]="publishing()"
+            [class]="p.isPublished
+              ? 'px-4 py-2 rounded-lg border border-amber-300 text-amber-700 text-sm font-medium hover:bg-amber-50 transition disabled:opacity-60'
+              : 'px-4 py-2 rounded-lg border border-emerald-300 text-emerald-700 text-sm font-medium hover:bg-emerald-50 transition disabled:opacity-60'">
+            {{ p.isPublished ? lang.t('detail.unpublish') : lang.t('detail.publish') }}
+          </button>
           <a [routerLink]="['/properties', p.id, 'edit']"
             class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 transition">
             {{ lang.t('detail.edit') }}
@@ -25,6 +31,13 @@
           </button>
         </div>
       </div>
+
+      @if (p.isPublished) {
+        <a [routerLink]="['/property', p.slug]" target="_blank" rel="noopener"
+          class="mt-2 inline-flex items-center gap-1 text-sm text-brand-600 hover:underline">
+          🔗 {{ lang.t('detail.viewPublicPage') }}
+        </a>
+      }
 
       <app-marketing-content [propertyId]="p.id" />
 

@@ -11,7 +11,7 @@ PostgreSQL via EF Core Code-First migrations
 | `Users` | Login identity | `Id`, `Email` (unique), `PasswordHash` |
 | `OrganizationMembers` | User↔Organization join with role | `OrganizationId`, `UserId` (unique together), `Role` |
 | `RefreshTokens` | Rotatable JWT refresh tokens | `Token` (unique), `UserId`, `ExpiresAt`, `RevokedAt`, `ReplacedByToken` |
-| `Properties` | A listing | `OrganizationId` (indexed), `Slug` (unique), `Status` (indexed), `CreatedAt` (indexed) |
+| `Properties` | A listing | `OrganizationId` (indexed), `Slug` (unique), `Status` (indexed), `CreatedAt` (indexed), `IsPublished` (Phase 18 - default `false`, gates the public `/property/{slug}` page - see PUBLIC_PAGES.md) |
 | `PropertyAmenities` | Free-text amenities per property | `PropertyId` (indexed), `Name` |
 | `PropertyImages` | Uploaded photos + their enhanced variant (Phase 8) | `PropertyId` (indexed), `StorageKey`, `OriginalUrl`, `IsCover`, `ProcessedStorageKey`, `EnhancementStatus`, `EnhancementError` |
 | `MarketingAssets` | One generated content asset (asset type + language) | `PropertyId`, `OrganizationId` (both indexed), `AssetType`, `Language`, `Status`, `TextContent` (AI text types) or `FileUrl` (a single rendered file - Phase 9's `Poster` image, Phase 11's `Brochure` PDF, or Phase 12's `ReelVideo` MP4) or child `ContentItem` rows whose `Content` is a file URL (Phase 10's `CarouselImages` - multiple slide images; same `ContentItem` table Carousel/ContentCalendar already use for text). Unique-ish per `(PropertyId, AssetType, Language)` — see below. |

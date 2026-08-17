@@ -26,6 +26,14 @@ export class PropertyService {
     return this.api.delete<void>(`/properties/${id}`);
   }
 
+  publish(id: string) {
+    return this.api.post<Property>(`/properties/${id}/publish`, null);
+  }
+
+  unpublish(id: string) {
+    return this.api.post<Property>(`/properties/${id}/unpublish`, null);
+  }
+
   uploadImage(propertyId: string, file: File) {
     const formData = new FormData();
     formData.append('file', file, file.name);
