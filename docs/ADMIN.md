@@ -109,13 +109,6 @@ both redirected).
 
 ## Known V1 limitations (honestly scoped, not hidden)
 
-- `AdminService.ListOrganizationsAsync` computes member/property counts
-  and credit balance per organization with a bounded (max 100/page)
-  per-row query pattern rather than a single aggregate query. Acceptable
-  for an admin tool that is not a hot path and is capped at 100 rows;
-  Phase 21's analytics work applies the "avoid loading all records into
-  memory" discipline more strictly since that surface *is* meant to
-  scale and be queried frequently.
 - No audit log of *who* performed which admin action yet (`AuditLog` is
   still a planned table — see [DATABASE.md](DATABASE.md)). Every admin
   action is real and takes effect immediately; it just isn't yet

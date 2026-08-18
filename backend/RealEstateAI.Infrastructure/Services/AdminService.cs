@@ -26,19 +26,33 @@ public class AdminService : IAdminService
     {
         var (clampedPage, clampedPageSize) = Clamp(page, pageSize);
 
-        var query = _db.Organizations.OrderByDescending(o => o.CreatedAt);
+        var query = _db.Organizations.AsNoTracking().OrderByDescending(o => o.CreatedAt);
         var totalCount = await query.CountAsync(ct);
 
-        var orgs = await query
+        // Phase 25 ("Database Optimization"): a single query with
+        // correlated scalar subqueries for member/property counts, credit
+        // balance, and plan name - EF Core translates this whole
+        // projection to one round trip, replacing what was previously up
+        // to 4 extra queries per organization on the page (documented as a
+        // known, deliberately-deferred N+1 in docs/ADMIN.md until this
+        // phase). A missing CreditAccount/Subscription row (never happens
+        // in practice - both are created eagerly at registration) safely
+        // defaults to 0/"Free" rather than lazily creating one, which
+        // would be a side effect a read-only list should never have.
+        var items = await query
             .Skip((clampedPage - 1) * clampedPageSize)
             .Take(clampedPageSize)
+            .Select(o => new AdminOrganizationSummaryDto(
+                o.Id,
+                o.Name,
+                o.Slug,
+                o.IsSuspended,
+                o.Members.Count(),
+                _db.Properties.Count(p => p.OrganizationId == o.Id),
+                _db.CreditAccounts.Where(a => a.OrganizationId == o.Id).Select(a => (int?)a.Balance).FirstOrDefault() ?? 0,
+                _db.Subscriptions.Where(s => s.OrganizationId == o.Id).Select(s => s.Plan.Name).FirstOrDefault() ?? "Free",
+                o.CreatedAt))
             .ToListAsync(ct);
-
-        var items = new List<AdminOrganizationSummaryDto>();
-        foreach (var org in orgs)
-        {
-            items.Add(await ToSummaryDtoAsync(org.Id, org.Name, org.Slug, org.IsSuspended, org.CreatedAt, ct));
-        }
 
         return new PagedResult<AdminOrganizationSummaryDto>(items, clampedPage, clampedPageSize, totalCount);
     }
@@ -229,16 +243,6 @@ public class AdminService : IAdminService
             t.Id, t.OrganizationId, t.Organization.Name, t.Type, t.Amount, t.Description, t.Provider, t.Model, t.DurationMs, t.CreatedAt)).ToList();
 
         return new PagedResult<AdminUsageRecordDto>(items, clampedPage, clampedPageSize, totalCount);
-    }
-
-    private async Task<AdminOrganizationSummaryDto> ToSummaryDtoAsync(Guid orgId, string name, string slug, bool suspended, DateTime createdAt, CancellationToken ct)
-    {
-        var memberCount = await _db.OrganizationMembers.CountAsync(m => m.OrganizationId == orgId, ct);
-        var propertyCount = await _db.Properties.CountAsync(p => p.OrganizationId == orgId, ct);
-        var balance = await _creditService.GetBalanceAsync(orgId, ct);
-        var planName = await GetPlanNameAsync(orgId, ct);
-
-        return new AdminOrganizationSummaryDto(orgId, name, slug, suspended, memberCount, propertyCount, balance, planName, createdAt);
     }
 
     private async Task<string> GetPlanNameAsync(Guid organizationId, CancellationToken ct)

@@ -90,6 +90,38 @@ pulling rows into memory to bucket them in .NET.
 this uses the officially documented EF Core "user-defined function
 mapping" pattern instead. See [ANALYTICS.md](ANALYTICS.md).
 
+## Database Optimization (Phase 25)
+
+Two real, verified N+1/over-fetching fixes - not schema changes, so no
+new migration:
+
+- **`AdminService.ListOrganizationsAsync`** (Phase 20's admin dashboard)
+  previously ran up to 4 extra queries *per organization on the page*
+  (member count, property count, credit balance, plan name) - a known,
+  deliberately-deferred gap, documented at the time in
+  [ADMIN.md](ADMIN.md). Rewritten as a single query whose projection uses
+  correlated scalar subqueries for each of those four values - EF Core
+  translates the whole thing to one round trip (verified by inspecting
+  the actual generated SQL during development: one `COUNT` for the total,
+  one `SELECT` with four subqueries for the page, regardless of page
+  size, replacing what was previously 1 + up to 4×N queries).
+- **`PublicPropertyService.GetBySlugAsync`** (Phase 18's public property
+  page - a hot, unauthenticated, high-traffic path) previously used
+  `Include(Organization).ThenInclude(Members).ThenInclude(User)` just to
+  read one owner's phone number - loading every member of the
+  organization, full `User` rows (`PasswordHash` included) and all,
+  into memory on every public page view. Rewritten as a flat, no-tracking
+  projection for the property itself, plus one small, separate,
+  specifically-scoped query (`OrganizationMembers` joined to `Users`,
+  selecting only `Phone`, ordered to prefer the `AgencyOwner`) - never
+  loads a password hash or any other member's data for a request that
+  only ever needed one phone number.
+
+Both changes were verified against the real, existing integration test
+suites for their respective areas (`AdminControllerTests`,
+`PublicPropertiesControllerTests`) - same behavior, same DTOs, fewer
+queries - not just asserted safe by inspection.
+
 ## Planned tables (not yet migrated)
 
 `Invoice`, `AuditLog` — per the product spec, every business table

@@ -20,13 +20,49 @@ public class PublicPropertyService : IPublicPropertyService
 
     public async Task<Result<PublicPropertyDto>> GetBySlugAsync(string slug, CancellationToken ct = default)
     {
+        // Phase 25 ("Database Optimization"): a flat, no-tracking projection
+        // instead of Include(Organization).ThenInclude(Members).ThenInclude(User) -
+        // this is a hot, unauthenticated, high-traffic path (every public
+        // page view), and the old version loaded every member of the
+        // organization (full User rows, PasswordHash included) into memory
+        // just to read one owner's phone number. The owner's phone is now
+        // its own small, targeted query below, selecting only the one
+        // column actually needed.
         var property = await _db.Properties
-            .Include(p => p.Amenities)
-            .Include(p => p.Images)
-            .Include(p => p.Organization)
-                .ThenInclude(o => o.Members)
-                    .ThenInclude(m => m.User)
-            .FirstOrDefaultAsync(p => p.Slug == slug && p.IsPublished, ct);
+            .AsNoTracking()
+            .Where(p => p.Slug == slug && p.IsPublished)
+            .Select(p => new
+            {
+                p.Id,
+                p.OrganizationId,
+                p.Slug,
+                p.Title,
+                p.PropertyType,
+                p.TransactionType,
+                p.Bhk,
+                p.Price,
+                p.Area,
+                p.AreaUnit,
+                p.City,
+                p.Locality,
+                p.Description,
+                p.Furnishing,
+                p.Floor,
+                p.TotalFloors,
+                p.Bedrooms,
+                p.Bathrooms,
+                p.Parking,
+                p.ReraNumber,
+                p.BuilderName,
+                p.PossessionDate,
+                Amenities = p.Amenities.Select(a => a.Name).ToList(),
+                Images = p.Images
+                    .OrderBy(i => i.DisplayOrder)
+                    .Select(i => new PublicPropertyImageDto(i.ProcessedUrl ?? i.OriginalUrl, i.IsCover))
+                    .ToList(),
+                OrganizationName = p.Organization.Name,
+            })
+            .FirstOrDefaultAsync(ct);
 
         // Not found and "found but unpublished" return the exact same
         // failure - never letting an anonymous caller distinguish the two
@@ -36,8 +72,14 @@ public class PublicPropertyService : IPublicPropertyService
             return Result<PublicPropertyDto>.Failure("Property not found.");
         }
 
-        var owner = property.Organization.Members.FirstOrDefault(m => m.Role == OrganizationRole.AgencyOwner)
-            ?? property.Organization.Members.FirstOrDefault();
+        // Prefer the AgencyOwner's phone; fall back to any member's if the
+        // org somehow has none (bool ordering: true sorts after false, so
+        // OrderByDescending puts AgencyOwner rows first).
+        var ownerPhone = await _db.OrganizationMembers
+            .Where(m => m.OrganizationId == property.OrganizationId)
+            .OrderByDescending(m => m.Role == OrganizationRole.AgencyOwner)
+            .Select(m => m.User.Phone)
+            .FirstOrDefaultAsync(ct);
 
         var dto = new PublicPropertyDto(
             property.Slug,
@@ -60,13 +102,10 @@ public class PublicPropertyService : IPublicPropertyService
             property.ReraNumber,
             property.BuilderName,
             property.PossessionDate,
-            property.Amenities.Select(a => a.Name).ToList(),
-            property.Images
-                .OrderBy(i => i.DisplayOrder)
-                .Select(i => new PublicPropertyImageDto(i.ProcessedUrl ?? i.OriginalUrl, i.IsCover))
-                .ToList(),
-            property.Organization.Name,
-            owner?.User.Phone);
+            property.Amenities,
+            property.Images,
+            property.OrganizationName,
+            ownerPhone);
 
         // Fire-and-await, but never fail the page load over it - see
         // IAnalyticsEventRecorder's contract. Only a genuine, published-and-found
