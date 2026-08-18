@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Features.Admin;
+using RealEstateAI.Application.Features.AiProviders;
 using RealEstateAI.Application.Features.Analytics;
 using RealEstateAI.Application.Features.Auth;
 using RealEstateAI.Application.Features.Billing;
@@ -140,6 +141,18 @@ public static class DependencyInjection
 
             services.AddScoped<IAiContentService, MockAiContentService>();
         }
+
+        // Phase 22: AiProviderManagementService's TestGeminiConnectionAsync
+        // needs to reach Gemini even when Mock is the currently-active
+        // provider (so an admin can verify credentials before flipping
+        // Ai:Provider to "Gemini") - so this HttpClient is registered
+        // unconditionally, independent of the useGemini branch above.
+        services.AddHttpClient<IAiProviderManagementService, AiProviderManagementService>((sp, client) =>
+        {
+            var geminiSettings = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<GeminiSettings>>().Value;
+            client.BaseAddress = new Uri(geminiSettings.BaseUrl);
+            client.Timeout = TimeSpan.FromSeconds(geminiSettings.TimeoutSeconds + 5);
+        });
 
         // Phase 16: read the flat RAZORPAY_KEY_ID/RAZORPAY_KEY_SECRET/
         // RAZORPAY_WEBHOOK_SECRET env vars named in the product spec -

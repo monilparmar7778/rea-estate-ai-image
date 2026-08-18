@@ -10,10 +10,13 @@ import {
   AdminPayment,
   AdminUsageRecord,
   AdminUserSummary,
+  AiConnectionTestResult,
+  AiProviderStats,
+  AiProviderStatus,
 } from '../../core/models/admin.models';
 import { AnalyticsGranularity, AnalyticsOverview } from '../../core/models/analytics.models';
 
-type Tab = 'organizations' | 'users' | 'jobs' | 'payments' | 'usage' | 'analytics';
+type Tab = 'organizations' | 'users' | 'jobs' | 'payments' | 'usage' | 'analytics' | 'ai';
 
 /**
  * Phase 20's admin dashboard - real data, real actions, every call going
@@ -33,7 +36,7 @@ export class AdminDashboardComponent {
 
   protected readonly formatIndianCurrency = formatIndianCurrency;
 
-  protected readonly tabs: Tab[] = ['organizations', 'users', 'jobs', 'payments', 'usage', 'analytics'];
+  protected readonly tabs: Tab[] = ['organizations', 'users', 'jobs', 'payments', 'usage', 'analytics', 'ai'];
   readonly activeTab = signal<Tab>('organizations');
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
@@ -46,6 +49,10 @@ export class AdminDashboardComponent {
   readonly failedOnly = signal(false);
   readonly analytics = signal<AnalyticsOverview | null>(null);
   readonly analyticsGranularity = signal<AnalyticsGranularity>('Daily');
+  readonly aiStatus = signal<AiProviderStatus | null>(null);
+  readonly aiStats = signal<AiProviderStats[]>([]);
+  readonly aiTesting = signal(false);
+  readonly aiTestResult = signal<AiConnectionTestResult | null>(null);
 
   constructor() {
     this.loadActiveTab();
@@ -115,7 +122,33 @@ export class AdminDashboardComponent {
           error: () => this.onLoadError(),
         });
         break;
+      case 'ai':
+        this.aiTestResult.set(null);
+        this.adminService.getAiStatus().subscribe({ next: (status) => this.aiStatus.set(status) });
+        this.adminService.getAiStats(30).subscribe({
+          next: (stats) => {
+            this.aiStats.set(stats);
+            this.loading.set(false);
+          },
+          error: () => this.onLoadError(),
+        });
+        break;
     }
+  }
+
+  testAiConnection() {
+    this.aiTesting.set(true);
+    this.aiTestResult.set(null);
+    this.adminService.testAiConnection().subscribe({
+      next: (result) => {
+        this.aiTestResult.set(result);
+        this.aiTesting.set(false);
+      },
+      error: () => {
+        this.aiTesting.set(false);
+        this.error.set('Unable to run the connection test right now.');
+      },
+    });
   }
 
   onAnalyticsGranularityChange(g: AnalyticsGranularity) {

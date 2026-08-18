@@ -226,6 +226,9 @@ every route sees data across all organizations. See [ADMIN.md](ADMIN.md).
 | GET | `/admin/payments/{id}` | One payment's full detail. |
 | GET | `/admin/usage?page=&pageSize=` | Every org's usage/credit-ledger records (the Phase 15 `CreditTransaction` rows), cross-tenant. |
 | GET | `/admin/analytics?granularity=Daily\|Weekly\|Monthly` | Phase 21: platform-wide totals + time series, every organization combined. See [ANALYTICS.md](ANALYTICS.md). |
+| GET | `/admin/ai/status` | Phase 22: which AI provider is actually active + whether Gemini is independently configured. See [AI.md](AI.md#ai-provider-management-phase-22). |
+| GET | `/admin/ai/stats?days=30` | Phase 22: real usage/cost/latency stats per (Provider, Model), from the AiGenerations audit trail. |
+| POST | `/admin/ai/test-connection` | Phase 22: a real, live Gemini API call - honestly reports failure if no key is configured or the call doesn't succeed. Never fabricates success. |
 
 ### Analytics (`/api/analytics`)
 
@@ -256,12 +259,13 @@ stack trace.
 
 ## Planned endpoints (not yet implemented)
 
-Everything through Phase 21 (Analytics) has shipped: admin routes
-(Phase 20, see `/admin` above and [ADMIN.md](ADMIN.md)), analytics
-routes (Phase 21, see `/analytics` and `/admin/analytics` above and
-[ANALYTICS.md](ANALYTICS.md)), credit purchase (Phase 16, see `/billing`
-above), and the public `/property/{slug}` page (Phase 18, see
-`/public/properties` above). (The SignalR `MarketingJobHub` mentioned in
-earlier drafts of this doc already shipped in Phase 7 — see
-[AI.md](AI.md) — the frontend just polls instead of using it, a V1
-choice, not a missing endpoint.)
+Everything through Phase 22 (AI Provider Management) has shipped: admin
+routes (Phase 20, see `/admin` above and [ADMIN.md](ADMIN.md)),
+analytics routes (Phase 21, see `/analytics` and `/admin/analytics`
+above and [ANALYTICS.md](ANALYTICS.md)), AI provider management routes
+(Phase 22, see `/admin/ai/*` above and [AI.md](AI.md#ai-provider-management-phase-22)),
+credit purchase (Phase 16, see `/billing` above), and the public
+`/property/{slug}` page (Phase 18, see `/public/properties` above). (The
+SignalR `MarketingJobHub` mentioned in earlier drafts of this doc already
+shipped in Phase 7 — see [AI.md](AI.md) — the frontend just polls
+instead of using it, a V1 choice, not a missing endpoint.)

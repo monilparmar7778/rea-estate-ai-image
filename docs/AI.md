@@ -998,6 +998,47 @@ approximate, not exact billing. This is the foundation
 [BILLING.md](BILLING.md)'s credit system will meter against; it does not
 itself enforce or deduct credits yet.
 
+## AI Provider Management (Phase 22)
+
+An admin-only view (`/api/admin/ai/*`, gated by the same "PlatformAdmin"
+policy as the rest of Phase 20's admin surface - see [ADMIN.md](ADMIN.md))
+into which provider is actually running and how it's actually performing
+- no new AI provider, no new generation capability, purely operational
+visibility over the two providers described above.
+
+- **`GET /admin/ai/status`** - reads the real, already-resolved
+  `IAiContentService` (whichever DI picked at startup per the fallback
+  logic above) and reports its `ProviderName`/`ModelName` directly, plus
+  whether a Gemini API key is independently configured (so an admin can
+  tell "Gemini is configured but Provider is still set to Mock" apart
+  from "no key at all"). No duplicated decision logic - this can never
+  drift from what's actually running because it reads the same resolved
+  instance every request handles content generation with.
+- **`GET /admin/ai/stats?days=30`** - real `GROUP BY` over the
+  `AiGenerations` audit trail (see "Cost tracking" above), one row per
+  distinct `(Provider, Model)` pair actually used in the window: total
+  calls, success/failure counts, success rate, average duration, and
+  total estimated cost. Cross-organization, same as every other admin
+  aggregate.
+- **`POST /admin/ai/test-connection`** - makes one real, minimal Gemini
+  API call ("reply with exactly the word: OK") using its own dedicated
+  `HttpClient`, registered unconditionally in `DependencyInjection.cs` so
+  this works even when Mock is the currently-active provider (e.g. to
+  verify a newly-added key before flipping `Ai:Provider` to `"Gemini"`).
+  **Never fabricates success**: with no API key configured it returns a
+  clear failure immediately without attempting a call at all
+  (`durationMs: null`); a non-2xx response, an empty response body, or a
+  network/timeout failure all return an honest `success: false` with an
+  explanatory message. This is directly tested -
+  `AiProviderManagementTests.TestConnection_WithNoGeminiKeyConfigured_HonestlyReportsFailure_NeverFakesSuccess`
+  exercises the real endpoint in an environment with no Gemini
+  credentials and asserts the failure is reported honestly, not masked.
+
+Frontend: a "AI Providers" tab on the admin dashboard (`/admin`) shows
+the live status badge, a "Test Gemini connection" button that displays
+the real result text (success or failure, never a spinner that silently
+resolves to a fake checkmark), and the 30-day stats table.
+
 ## Environment variables
 
 | Variable | Purpose | Default |

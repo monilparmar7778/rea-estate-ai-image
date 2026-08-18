@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RealEstateAI.Application.Features.Admin;
+using RealEstateAI.Application.Features.AiProviders;
 using RealEstateAI.Application.Features.Analytics;
 using RealEstateAI.Domain.Enums;
 
@@ -21,11 +22,13 @@ public class AdminController : ControllerBase
 {
     private readonly IAdminService _adminService;
     private readonly IAnalyticsService _analyticsService;
+    private readonly IAiProviderManagementService _aiProviderManagementService;
 
-    public AdminController(IAdminService adminService, IAnalyticsService analyticsService)
+    public AdminController(IAdminService adminService, IAnalyticsService analyticsService, IAiProviderManagementService aiProviderManagementService)
     {
         _adminService = adminService;
         _analyticsService = analyticsService;
+        _aiProviderManagementService = aiProviderManagementService;
     }
 
     [HttpGet("organizations")]
@@ -125,5 +128,28 @@ public class AdminController : ControllerBase
     {
         var overview = await _analyticsService.GetGlobalOverviewAsync(granularity, ct);
         return Ok(overview);
+    }
+
+    /// <summary>Phase 22: which AI provider is actually active + whether Gemini is independently configured. See docs/AI.md.</summary>
+    [HttpGet("ai/status")]
+    public IActionResult GetAiStatus()
+    {
+        return Ok(_aiProviderManagementService.GetStatus());
+    }
+
+    /// <summary>Phase 22: real usage/cost/latency stats per (Provider, Model), from the Phase 5 AiGenerations audit trail.</summary>
+    [HttpGet("ai/stats")]
+    public async Task<IActionResult> GetAiStats([FromQuery] int days = 30, CancellationToken ct = default)
+    {
+        var stats = await _aiProviderManagementService.GetStatsAsync(days, ct);
+        return Ok(stats);
+    }
+
+    /// <summary>Phase 22: a real, live Gemini API call - honestly reports failure if no key is configured or the call doesn't succeed. Never fabricates success.</summary>
+    [HttpPost("ai/test-connection")]
+    public async Task<IActionResult> TestAiConnection(CancellationToken ct)
+    {
+        var result = await _aiProviderManagementService.TestGeminiConnectionAsync(ct);
+        return Ok(result);
     }
 }

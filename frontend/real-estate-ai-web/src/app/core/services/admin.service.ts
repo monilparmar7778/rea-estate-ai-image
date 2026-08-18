@@ -1,7 +1,17 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiService } from './api.service';
 import { PagedResult } from '../models/property.models';
-import { AdminMarketingJob, AdminOrganizationDetail, AdminOrganizationSummary, AdminPayment, AdminUsageRecord, AdminUserSummary } from '../models/admin.models';
+import {
+  AdminMarketingJob,
+  AdminOrganizationDetail,
+  AdminOrganizationSummary,
+  AdminPayment,
+  AdminUsageRecord,
+  AdminUserSummary,
+  AiConnectionTestResult,
+  AiProviderStats,
+  AiProviderStatus,
+} from '../models/admin.models';
 import { MarketingJobStatus } from '../models/marketing-job.models';
 import { AnalyticsGranularity, AnalyticsOverview } from '../models/analytics.models';
 
@@ -60,5 +70,18 @@ export class AdminService {
   /** Phase 21: platform-wide analytics across every organization. */
   getGlobalAnalytics(granularity: AnalyticsGranularity = 'Daily') {
     return this.api.get<AnalyticsOverview>('/admin/analytics', { granularity });
+  }
+
+  /** Phase 22 ("AI Provider Management"). See docs/AI.md. */
+  getAiStatus() {
+    return this.api.get<AiProviderStatus>('/admin/ai/status');
+  }
+
+  getAiStats(days = 30) {
+    return this.api.get<AiProviderStats[]>('/admin/ai/stats', { days });
+  }
+
+  testAiConnection() {
+    return this.api.post<AiConnectionTestResult>('/admin/ai/test-connection', null);
   }
 }

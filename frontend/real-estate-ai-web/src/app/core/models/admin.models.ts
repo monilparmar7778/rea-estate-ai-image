@@ -68,3 +68,28 @@ export interface AdminUsageRecord {
   durationMs: number | null;
   createdAt: string;
 }
+
+/** Phase 22 ("AI Provider Management"). See docs/AI.md. */
+export interface AiProviderStatus {
+  activeProvider: string;
+  activeModel: string;
+  geminiConfigured: boolean;
+  geminiConfiguredModel: string;
+}
+
+export interface AiProviderStats {
+  provider: string;
+  model: string;
+  totalCalls: number;
+  successCount: number;
+  failureCount: number;
+  successRatePercent: number;
+  avgDurationMs: number;
+  totalEstimatedCost: number;
+}
+
+export interface AiConnectionTestResult {
+  success: boolean;
+  message: string;
+  durationMs: number | null;
+}
