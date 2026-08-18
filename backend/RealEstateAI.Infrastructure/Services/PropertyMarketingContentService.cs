@@ -75,6 +75,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
     private readonly IReelRenderingService _reelRenderer;
     private readonly ICreditService _creditService;
     private readonly IAnalyticsEventRecorder _analytics;
+    private readonly IContentSafetyValidator _safetyValidator;
     private readonly CreditCostOptions _creditCosts;
     private readonly ILogger<PropertyMarketingContentService> _logger;
 
@@ -88,6 +89,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         IReelRenderingService reelRenderer,
         ICreditService creditService,
         IAnalyticsEventRecorder analytics,
+        IContentSafetyValidator safetyValidator,
         IOptions<CreditCostOptions> creditCosts,
         ILogger<PropertyMarketingContentService> logger)
     {
@@ -100,6 +102,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         _reelRenderer = reelRenderer;
         _creditService = creditService;
         _analytics = analytics;
+        _safetyValidator = safetyValidator;
         _creditCosts = creditCosts.Value;
         _logger = logger;
     }
@@ -399,6 +402,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         try
         {
             var generated = await GenerateContentAsync(_ai, context, asset.AssetType, asset.Language, ct);
+            ValidateGeneratedContentSafety(generated, context);
 
             asset.TextContent = generated.Text;
             asset.ErrorMessage = null;
@@ -435,6 +439,40 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         }
 
         _db.AiGenerations.Add(generationLog);
+    }
+
+    /// <summary>
+    /// Phase 23: runs IContentSafetyValidator over every real piece of text
+    /// the AI provider just returned (the single Text for a simple asset,
+    /// or every Item.Content for a structured one like Carousel/ContentCalendar)
+    /// and throws on the first violation - caught by the surrounding
+    /// try/catch exactly like any other generation failure (Failed status,
+    /// safe ErrorMessage, credit refund). Never runs against Mock's output
+    /// with any expectation of catching anything (it's structurally
+    /// incapable of violating these rules) - this exists for Gemini.
+    /// </summary>
+    private void ValidateGeneratedContentSafety(GeneratedContent generated, PropertyContentContext context)
+    {
+        if (generated.Text is { } text)
+        {
+            var reason = _safetyValidator.Validate(text, context);
+            if (reason is not null)
+            {
+                throw new InvalidOperationException(reason);
+            }
+        }
+
+        if (generated.Items is not null)
+        {
+            foreach (var item in generated.Items)
+            {
+                var reason = _safetyValidator.Validate(item.Content, context);
+                if (reason is not null)
+                {
+                    throw new InvalidOperationException(reason);
+                }
+            }
+        }
     }
 
     /// <summary>

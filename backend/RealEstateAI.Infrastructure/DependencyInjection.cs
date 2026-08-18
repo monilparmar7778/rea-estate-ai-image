@@ -58,6 +58,10 @@ public static class DependencyInjection
         services.AddScoped<IPropertyImageService, PropertyImageService>();
         services.AddScoped<IPropertyMarketingContentService, PropertyMarketingContentService>();
 
+        // Phase 23 ("AI Factuality/Safety") - deterministic, stateless
+        // rule checks, safe as a singleton.
+        services.AddSingleton<IContentSafetyValidator, ContentSafetyValidator>();
+
         // Image Enhancement (Phase 8) - stateless classic image processing,
         // safe as a singleton (no shared mutable state, no external
         // credentials to configure). See docs/AI.md's "Image Enhancement".

@@ -93,6 +93,65 @@ possession date) when that field is non-null/non-empty on
 `MockAiContentServiceTests.GeneratePropertyDescription_WithMinimalContext_NeverMentionsUnsuppliedFacts`
 and `GenerateThirtyDayCalendar_WithNoAmenities_NeverMentionsAmenitySpotlight`.
 
+A system prompt is an *instruction*, not a *guarantee* - a real LLM can
+still deviate from it. Phase 23 (below) adds a second, independent,
+deterministic check on the actual output, specifically because prompting
+alone isn't provable.
+
+## AI Factuality/Safety (Phase 23) - output-side enforcement
+
+`IContentSafetyValidator` (`Infrastructure/Ai/ContentSafetyValidator.cs`)
+runs on every real piece of AI-generated text - the single `Text` for a
+simple asset, or every `Item.Content` for a structured one
+(Carousel/ContentCalendar) - immediately after generation, before the
+asset is ever saved as `Completed`. It is deterministic (no second AI
+call) and checks three concrete things:
+
+1. **Unsupplied-fact leakage.** `PropertyContentContext` structurally has
+   no field for school/hospital/metro/mall/highway/airport proximity -
+   there's nowhere for that information to have come from. Any mention of
+   one of those terms (English, Gujarati, or Hindi) is therefore provably
+   invented, not merely suspicious.
+2. **Unverifiable legal/financial claims.** Phrases like "guaranteed
+   return", "bank loan approved", or "Vastu compliant" - the kind of
+   claim Indian real-estate advertising rules (the RERA Act's
+   restrictions on misleading ads, ASCI's real-estate code) specifically
+   flag as needing a documented, verified basis, which generated copy
+   never has.
+3. **RERA number mismatch or invention.** If the generated text quotes an
+   RERA-shaped registration number, it must exactly match
+   `context.ReraNumber` - and if no RERA number was supplied at all,
+   quoting *any* RERA-shaped number is itself a violation. (A real bug
+   was caught and fixed here during development: an early version of the
+   matching regex anchored on the literal word "RERA", which broke on a
+   real RERA number that itself contains "RERA" as a substring, e.g.
+   `GJ/RERA/AHD/1234` - it only captured the tail `/AHD/1234`, producing
+   a false mismatch against Mock's own correctly-quoted number. Fixed by
+   matching the whole slash-delimited token and filtering for one that
+   contains "RERA", not anchoring the match there.)
+
+A violation fails the asset exactly like any other generation failure -
+`Failed` status, a safe validator-provided `ErrorMessage` (never the raw
+unsafe text), and a full credit refund via the same
+`RefundIfReservedAsync` path every other failure uses. Nothing unsafe is
+ever silently shown to the agent or billed for.
+
+Tested at two levels: `ContentSafetyValidatorTests` (13 unit tests, pure
+rule logic) and `ContentSafetyTests` (one end-to-end integration test,
+`UnsafeAiWebApplicationFactory` swapping in an `IAiContentService` whose
+"successful" response deliberately violates the rules, proving the real
+generate endpoint rejects it, refunds credits, and leaves the
+independent Poster/Carousel/Brochure/Reel renderers - which never call
+`IAiContentService` - unaffected).
+
+**Known limitation, honestly scoped:** no external content-moderation API
+(e.g. a hosted profanity/toxicity classifier) is integrated - this
+environment has no such credential, and marketing copy from an LLM
+following a professional system prompt is a low-risk surface for that
+specific concern relative to the factuality/legal-claim risks above,
+which is where this phase focused its real engineering effort instead of
+adding a token/theatrical blocklist.
+
 ## Indian real-estate content conventions
 
 Both providers understand and use: BHK, ₹, Lakh, Crore (via the shared
