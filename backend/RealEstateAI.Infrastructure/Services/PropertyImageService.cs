@@ -9,6 +9,9 @@ using RealEstateAI.Application.Features.Properties;
 using RealEstateAI.Domain.Entities;
 using RealEstateAI.Domain.Enums;
 using RealEstateAI.Infrastructure.Storage;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats.Jpeg;
+using SixLabors.ImageSharp.Formats.Png;
 
 namespace RealEstateAI.Infrastructure.Services;
 
@@ -105,7 +108,14 @@ public class PropertyImageService : IPropertyImageService
         }
 
         buffer.Position = 0;
-        var stored = await _fileStorage.SaveAsync(buffer, originalFileName, detectedContentType, ct);
+        var (processedBytes, processedContentType, processingError) = await ProcessImageForStorageAsync(buffer, detectedContentType, _settings.MaxImageMegapixels, ct);
+        if (processingError is not null)
+        {
+            return Result<PropertyImageDto>.Failure(processingError);
+        }
+
+        await using var processedStream = new MemoryStream(processedBytes!);
+        var stored = await _fileStorage.SaveAsync(processedStream, originalFileName, processedContentType!, ct);
 
         var isFirstImage = property.Images.Count == 0;
         var image = new PropertyImage
@@ -121,6 +131,81 @@ public class PropertyImageService : IPropertyImageService
         await _db.SaveChangesAsync(ct);
 
         return Result<PropertyImageDto>.Success(ToDto(image));
+    }
+
+    /// <summary>
+    /// Phase 24 ("File/Media Security"). Runs on every upload, before
+    /// anything is stored - real, additional validation the signature
+    /// check (which only inspects the first ~16 bytes) can't catch, plus a
+    /// genuine privacy fix:
+    ///
+    /// 1. Actually decodes the file. A file can have a valid magic-number
+    ///    header yet be truncated or malformed afterward - decoding here
+    ///    surfaces that immediately, at upload time, rather than the first
+    ///    time something tries to process it (enhancement, poster/carousel/
+    ///    brochure rendering).
+    /// 2. Rejects anything whose decoded pixel grid exceeds
+    ///    Storage:MaxImageMegapixels - a decompression-bomb guard. A small,
+    ///    valid file can still declare an enormous width x height; what's
+    ///    actually expensive is decoding/processing it, not its on-disk
+    ///    size, so this has to run after decode, not before.
+    /// 3. Strips the entire EXIF profile before re-encoding. Camera EXIF
+    ///    commonly includes GPS coordinates - a real, easy-to-miss way an
+    ///    uploaded property photo could leak the photographer's/agent's
+    ///    exact location once served from a publicly-servable URL (see
+    ///    Phase 18's public property page). Stripping unconditionally
+    ///    (rather than only the GPS tags) is simpler and strictly safer -
+    ///    no other EXIF field is ever displayed or needed by this product.
+    ///
+    /// Re-encodes JPEG as JPEG and PNG as PNG; WEBP becomes PNG, the same
+    /// conversion AutoEnhanceImageEnhancementService already established as
+    /// precedent - this ImageSharp version's Apache-2.0-licensed line
+    /// (2.1.x) has no WEBP encoder, only a decoder. The caller must use the
+    /// returned content type, which may differ from the input for WEBP.
+    /// </summary>
+    private static async Task<(byte[]? Bytes, string? ContentType, string? Error)> ProcessImageForStorageAsync(
+        Stream content, string detectedContentType, int maxMegapixels, CancellationToken ct)
+    {
+        Image decoded;
+        try
+        {
+            decoded = await Image.LoadAsync(content, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return (null, null, "The uploaded file could not be read as a valid image.");
+        }
+
+        using (decoded)
+        {
+            var megapixels = (decoded.Width * (double)decoded.Height) / 1_000_000.0;
+            if (megapixels > maxMegapixels)
+            {
+                return (null, null, $"Image dimensions ({decoded.Width}x{decoded.Height}) exceed the maximum of {maxMegapixels} megapixels.");
+            }
+
+            decoded.Metadata.ExifProfile = null;
+
+            var outputContentType = detectedContentType switch
+            {
+                "image/jpeg" => "image/jpeg",
+                "image/png" => "image/png",
+                "image/webp" => "image/png",
+                _ => "image/png",
+            };
+
+            var output = new MemoryStream();
+            if (outputContentType == "image/jpeg")
+            {
+                await decoded.SaveAsJpegAsync(output, new JpegEncoder { Quality = 95 }, ct);
+            }
+            else
+            {
+                await decoded.SaveAsPngAsync(output, new PngEncoder(), ct);
+            }
+
+            return (output.ToArray(), outputContentType, null);
+        }
     }
 
     public async Task<Result<bool>> DeleteAsync(Guid organizationId, Guid propertyId, Guid imageId, CancellationToken ct = default)

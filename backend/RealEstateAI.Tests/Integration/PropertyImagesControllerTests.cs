@@ -5,6 +5,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Features.Auth;
 using RealEstateAI.Application.Features.Properties;
 using RealEstateAI.Domain.Enums;
@@ -21,22 +24,15 @@ public class PropertyImagesControllerTests : IClassFixture<CustomWebApplicationF
         Converters = { new JsonStringEnumConverter() },
     };
 
-    // Smallest possible valid JPEG (1x1 pixel) - real magic bytes (FF D8 FF),
-    // so it passes FileSignatureValidator without needing a fixture file.
-    // Note: this particular hand-crafted fixture uses arithmetic coding,
-    // which ImageSharp's decoder doesn't support (NotSupportedException) -
-    // fine for the upload tests below (which only exercise the magic-byte
-    // check), but not decodable, so Phase 8's enhancement tests use
-    // RealDecodableJpegBytes instead (see BuildRealJpegBytes).
-    private static readonly byte[] ValidJpegBytes = Convert.FromHexString(
-        "FFD8FFE000104A46494600010100000100010000FFDB004300030202020202030202020303030304060404040404080605050604090808090908080807080A0C0A0A0B0B0A0A0C0F0E0E0D0E0E0F130F0F0F0F0F130F11110F1113141412121412141313111212FFC9000B080001000101011100FFCC000600101005FFDA0008010100003F00D2CF20FFD9");
+    // Phase 24 ("File/Media Security"): every upload is now fully decoded
+    // (not just magic-byte-checked) before storage, so every upload fixture
+    // in this file must be a genuinely valid, decodable image - produced
+    // via ImageSharp itself rather than hand-crafted bytes.
+    private static readonly byte[] ValidJpegBytes = BuildRealJpegBytes();
 
-    // A genuinely standard (baseline Huffman-coded), decodable JPEG,
-    // produced via ImageSharp itself so it's guaranteed valid input for
-    // AutoEnhanceImageEnhancementService (which uses the same library to
-    // decode it) - used for the "enhancement actually succeeds" tests,
-    // where ValidJpegBytes above isn't usable.
-    private static readonly byte[] RealDecodableJpegBytes = BuildRealJpegBytes();
+    // Alias, kept for readability at call sites that specifically care
+    // about decodability (Phase 8 enhancement tests) - identical bytes.
+    private static readonly byte[] RealDecodableJpegBytes = ValidJpegBytes;
 
     private static byte[] BuildRealJpegBytes()
     {
@@ -49,11 +45,11 @@ public class PropertyImagesControllerTests : IClassFixture<CustomWebApplicationF
 
     private static readonly byte[] NotAnImageBytes = "this is not an image, just plain text pretending to be one"u8.ToArray();
 
-    // Valid JPEG magic bytes (passes upload's FileSignatureValidator) but
-    // the body is garbage - decodes fine as far as the header check goes,
-    // then fails when an actual image decoder (ImageSharp, at enhance time)
-    // tries to read pixel data. Used to prove enhancement failures are
-    // handled safely, not just the "happy path" always working.
+    // Valid JPEG magic bytes (passes the signature check) but the body is
+    // garbage - now rejected at upload time itself (Phase 24 - see
+    // Upload_WithCorruptImageData_IsRejectedAtUploadTime), but still useful
+    // to simulate storage-level corruption *after* a successful upload
+    // (e.g. bit rot, a partial write) for Enhance_ForCorruptImageData_*.
     private static readonly byte[] CorruptJpegBytes = Convert.FromHexString("FFD8FF" + string.Concat(Enumerable.Repeat("00", 64)));
 
     private readonly CustomWebApplicationFactory _factory;
@@ -239,11 +235,25 @@ public class PropertyImagesControllerTests : IClassFixture<CustomWebApplicationF
     public async Task Enhance_ForCorruptImageData_ReturnsFailedStatusWithSafeGenericMessage()
     {
         var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Photo Agency");
-        // Passes upload's magic-byte check (real JPEG signature) but isn't a
-        // decodable image - proves the enhancement failure path is real and
-        // sanitized, not just a happy-path demo.
-        var uploadResponse = await client.PostAsync($"/api/properties/{propertyId}/images", BuildUploadContent(CorruptJpegBytes, "broken.jpg", "image/jpeg"));
+        var uploadResponse = await client.PostAsync($"/api/properties/{propertyId}/images", BuildUploadContent(RealDecodableJpegBytes, "photo.jpg", "image/jpeg"));
         var uploaded = await uploadResponse.Content.ReadFromJsonAsync<PropertyImageDto>(JsonOptions);
+
+        // Phase 24's hardened upload-time validation now rejects a corrupt
+        // file before it's ever stored (see Upload_WithCorruptImageData_IsRejectedAtUploadTime),
+        // so this simulates storage-level corruption *after* a successful
+        // upload instead (e.g. bit rot, a partial write, a replication
+        // issue) - proving the enhancement failure path is still real and
+        // sanitized, not just unreachable now that upload itself is
+        // stricter.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var fileStorage = scope.ServiceProvider.GetRequiredService<IFileStorageService>();
+            var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+            var corrupt = await fileStorage.SaveAsync(new MemoryStream(CorruptJpegBytes), "broken.jpg", "image/jpeg");
+            var image = await db.PropertyImages.FirstAsync(i => i.Id == uploaded!.Id);
+            image.StorageKey = corrupt.StorageKey;
+            await db.SaveChangesAsync();
+        }
 
         var enhanceResponse = await client.PostAsync($"/api/properties/{propertyId}/images/{uploaded!.Id}/enhance", null);
 
@@ -253,6 +263,22 @@ public class PropertyImagesControllerTests : IClassFixture<CustomWebApplicationF
         result.ProcessedUrl.Should().BeNullOrEmpty();
         result.EnhancementError.Should().Be("Image enhancement failed. Please try again.");
         result.Url.Should().Be(uploaded.Url); // still falls back to the original for display
+    }
+
+    [Fact]
+    public async Task Upload_WithCorruptImageData_IsRejectedAtUploadTime()
+    {
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Photo Agency");
+
+        // Real JPEG magic bytes (passes the signature check) but garbage
+        // afterward - Phase 24 actually decodes every upload, so this is
+        // caught immediately rather than silently stored and only failing
+        // later (enhancement, poster/carousel/brochure rendering).
+        var response = await client.PostAsync($"/api/properties/{propertyId}/images", BuildUploadContent(CorruptJpegBytes, "broken.jpg", "image/jpeg"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        body.GetProperty("error").GetString().Should().Contain("could not be read as a valid image");
     }
 
     [Fact]

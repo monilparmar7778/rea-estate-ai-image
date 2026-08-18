@@ -75,8 +75,65 @@ section for the full design (what "enhanced" means, licensing note on the
 image-processing library, failure handling, and how it's wired into the
 Marketing Job Engine).
 
+## File/Media Security (Phase 24)
+
+`PropertyImageService.ProcessImageForStorageAsync` runs on every upload,
+after the magic-byte signature check and before anything is stored - real,
+additional validation the signature check alone can't provide, plus a
+genuine privacy fix:
+
+1. **Actually decodes the file.** A file can carry a valid magic-number
+   header yet be truncated or malformed afterward - the signature check
+   only inspects the first ~16 bytes. Decoding at upload time surfaces
+   corruption immediately, rather than the first time something tries to
+   process the file (enhancement, poster/carousel/brochure/reel
+   rendering) - closing the exact gap this file used to note as "not yet
+   implemented".
+2. **Decompression-bomb guard.** `Storage:MaxImageMegapixels` (default 40)
+   caps the decoded pixel grid. A small, valid file can still declare an
+   enormous width x height - what's actually expensive is decoding or
+   processing it, not its on-disk size, so this check has to run after
+   decode, not before. Comfortably covers real DSLR/phone photos (a 45MP
+   full-frame sensor is already an outlier) while rejecting anything built
+   to be disproportionately expensive to decode.
+3. **EXIF stripped unconditionally.** Camera EXIF commonly includes GPS
+   coordinates - a real, easy-to-miss way an uploaded property photo could
+   leak the photographer's/agent's exact location once served from a
+   publicly-servable URL (see [PUBLIC_PAGES.md](PUBLIC_PAGES.md)).
+   `image.Metadata.ExifProfile` is cleared entirely (not just GPS tags) -
+   simpler and strictly safer, since no other EXIF field is ever displayed
+   or needed by this product.
+
+The file is then re-encoded (JPEG stays JPEG at quality 95, PNG stays
+PNG; WEBP becomes PNG - this ImageSharp version has no WEBP encoder, only
+a decoder, same conversion `AutoEnhanceImageEnhancementService` already
+established as precedent) and *that* re-encoded, EXIF-stripped result is
+what's actually stored - never the raw uploaded bytes.
+
+Tested end-to-end by `ImageSecurityTests` (dimension guard rejection and
+acceptance, and a real round-trip proof that a JPEG with an EXIF tag set
+comes back with `Metadata.ExifProfile == null` after being fetched
+through the real authenticated download endpoint) and
+`PropertyImagesControllerTests.Upload_WithCorruptImageData_IsRejectedAtUploadTime`.
+Adding this required updating two existing tests
+(`ContentControllerTests.Generate_WithCorruptCoverPhoto_*` and
+`PropertyImagesControllerTests.Enhance_ForCorruptImageData_*`) that
+previously relied on uploading an undecodable "corrupt JPEG" fixture
+through the real upload endpoint to reach a later failure point - that
+fixture is now rejected at upload time itself (the point of this phase),
+so both tests were changed to upload a real photo and then simulate
+storage-level corruption *after* the fact (directly swapping the stored
+`StorageKey`), preserving genuine coverage of the renderers' own
+decode-failure handling.
+
 ## Not yet implemented
 
 - Thumbnail generation (`PropertyImage.ThumbnailUrl` is still always
   `null` - out of scope for Phase 8, which focused on `ProcessedUrl`).
-- Image dimension validation (only MIME/signature/size are checked today).
+- No malware/virus scanning (e.g. ClamAV) - no such service is available
+  in this environment; the real, concrete mitigations that *are* in place
+  (decode validation, dimension guard, EXIF stripping, server-generated
+  filenames, org-scoped access, path-traversal containment - see
+  [SECURITY.md](SECURITY.md)) cover the file-format-level attack surface
+  a real-estate photo upload actually presents. Documented as an honest
+  gap, not silently thin coverage.

@@ -5,10 +5,15 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Features.Auth;
 using RealEstateAI.Application.Features.Content;
 using RealEstateAI.Application.Features.Properties;
 using RealEstateAI.Domain.Enums;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Processing;
 using Xunit;
 
 namespace RealEstateAI.Tests.Integration;
@@ -25,6 +30,16 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
     public ContentControllerTests(CustomWebApplicationFactory factory)
     {
         _factory = factory;
+    }
+
+    /// <summary>A genuinely valid, decodable JPEG (Phase 24 requires every upload to actually decode) - same technique as PropertyImagesControllerTests.</summary>
+    private static byte[] BuildRealJpegBytes()
+    {
+        using var image = new SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgb24>(8, 8);
+        image.Mutate(x => x.BackgroundColor(SixLabors.ImageSharp.Color.CornflowerBlue));
+        using var buffer = new MemoryStream();
+        image.SaveAsJpeg(buffer);
+        return buffer.ToArray();
     }
 
     private async Task<(HttpClient client, Guid propertyId)> RegisterAgencyWithPropertyAsync(string agencyName)
@@ -402,16 +417,32 @@ public class ContentControllerTests : IClassFixture<CustomWebApplicationFactory>
     {
         var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Content Agency");
 
-        // Valid JPEG magic bytes (passes upload's FileSignatureValidator)
-        // but an undecodable body - proves the poster failure path is real
-        // and sanitized, same technique as
-        // PropertyImagesControllerTests.Enhance_ForCorruptImageData_...
-        var corruptJpeg = Convert.FromHexString("FFD8FF" + string.Concat(Enumerable.Repeat("00", 64)));
-        var form = new MultipartFormDataContent();
-        var fileContent = new ByteArrayContent(corruptJpeg);
-        fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
-        form.Add(fileContent, "file", "broken.jpg");
-        await client.PostAsync($"/api/properties/{propertyId}/images", form);
+        // Phase 24 ("File/Media Security") now fully decodes every upload
+        // before storage, so a corrupt file can no longer reach storage
+        // through the real upload endpoint (see
+        // PropertyImagesControllerTests.Upload_WithCorruptImageData_IsRejectedAtUploadTime).
+        // To still exercise the poster/carousel/brochure/reel renderers'
+        // own decode-failure handling, upload a real photo, then simulate
+        // storage-level corruption after the fact (bit rot, a partial
+        // write) by swapping its StorageKey directly.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var uploadForm = new MultipartFormDataContent();
+            var validJpeg = BuildRealJpegBytes();
+            var validFileContent = new ByteArrayContent(validJpeg);
+            validFileContent.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+            uploadForm.Add(validFileContent, "file", "photo.jpg");
+            var uploadResponse = await client.PostAsync($"/api/properties/{propertyId}/images", uploadForm);
+            var uploaded = await uploadResponse.Content.ReadFromJsonAsync<PropertyImageDto>(JsonOptions);
+
+            var fileStorage = scope.ServiceProvider.GetRequiredService<IFileStorageService>();
+            var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+            var corruptJpeg = Convert.FromHexString("FFD8FF" + string.Concat(Enumerable.Repeat("00", 64)));
+            var corrupt = await fileStorage.SaveAsync(new MemoryStream(corruptJpeg), "broken.jpg", "image/jpeg");
+            var image = await db.PropertyImages.FirstAsync(i => i.Id == uploaded!.Id);
+            image.StorageKey = corrupt.StorageKey;
+            await db.SaveChangesAsync();
+        }
 
         var response = await client.PostAsJsonAsync(
             $"/api/properties/{propertyId}/content/generate", new GenerateContentRequest(new[] { ContentLanguage.English }), JsonOptions);
