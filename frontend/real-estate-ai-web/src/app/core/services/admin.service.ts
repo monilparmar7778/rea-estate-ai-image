@@ -3,6 +3,7 @@ import { ApiService } from './api.service';
 import { PagedResult } from '../models/property.models';
 import { AdminMarketingJob, AdminOrganizationDetail, AdminOrganizationSummary, AdminPayment, AdminUsageRecord, AdminUserSummary } from '../models/admin.models';
 import { MarketingJobStatus } from '../models/marketing-job.models';
+import { AnalyticsGranularity, AnalyticsOverview } from '../models/analytics.models';
 
 @Injectable({ providedIn: 'root' })
 export class AdminService {
@@ -54,5 +55,10 @@ export class AdminService {
 
   listUsage(page = 1, pageSize = 20) {
     return this.api.get<PagedResult<AdminUsageRecord>>('/admin/usage', { page, pageSize });
+  }
+
+  /** Phase 21: platform-wide analytics across every organization. */
+  getGlobalAnalytics(granularity: AnalyticsGranularity = 'Daily') {
+    return this.api.get<AnalyticsOverview>('/admin/analytics', { granularity });
   }
 }

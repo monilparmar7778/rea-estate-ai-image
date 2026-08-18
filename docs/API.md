@@ -88,7 +88,8 @@ the calendar is English-only.
 | GET | `/content/{id}` | A single asset by ID. |
 | POST | `/content/{id}/regenerate` | Re-runs generation for just this one asset, in place (same ID). |
 | DELETE | `/content/{id}` | Deletes a single asset. |
-| GET | `/content/{id}/download?sequence=` | Phase 19: a real, authenticated download - `Content-Disposition: attachment` with a safe filename, real bytes. `sequence` (optional, default `0`) picks a CarouselImages slide. `404` for a text-only asset type (nothing to download) or one that hasn't completed. See [DOWNLOADS.md](DOWNLOADS.md). |
+| GET | `/content/{id}/download?sequence=` | Phase 19: a real, authenticated download - `Content-Disposition: attachment` with a safe filename, real bytes. `sequence` (optional, default `0`) picks a CarouselImages slide. `404` for a text-only asset type (nothing to download) or one that hasn't completed. Records a Phase 21 Download analytics event. See [DOWNLOADS.md](DOWNLOADS.md). |
+| POST | `/content/{id}/share` | Phase 21: records a Share analytics event for the Marketing Kit page's real Share action. `204` on success, `404` if the asset doesn't exist/isn't owned by the caller. See [ANALYTICS.md](ANALYTICS.md). |
 
 ### Marketing Jobs (`/api/properties/{propertyId}/marketing-jobs`, `/api/marketing-jobs/{id}`)
 
@@ -198,7 +199,8 @@ property endpoint in this API. See [PUBLIC_PAGES.md](PUBLIC_PAGES.md).
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/public/properties/{slug}` | The published listing's `PublicPropertyDto` - a deliberately different, smaller shape than the authenticated `PropertyDto` (no ids, no `OrganizationId`, no internal `Status`, no exact address). `404` for both an unknown slug and an unpublished one - indistinguishable, by design. |
+| GET | `/public/properties/{slug}` | The published listing's `PublicPropertyDto` - a deliberately different, smaller shape than the authenticated `PropertyDto` (no ids, no `OrganizationId`, no internal `Status`, no exact address). `404` for both an unknown slug and an unpublished one - indistinguishable, by design. Records a Phase 21 PropertyView analytics event on success only - a 404 is never counted, so probing slugs can't inflate view counts. |
+| POST | `/public/properties/{slug}/share` | Phase 21: records a Share analytics event for the public page's real Share action. No auth (same as the page itself). Same not-found semantics as the GET above. |
 
 ### Admin (`/api/admin`)
 
@@ -223,6 +225,17 @@ every route sees data across all organizations. See [ADMIN.md](ADMIN.md).
 | GET | `/admin/payments?page=&pageSize=` | Every org's payment attempts. |
 | GET | `/admin/payments/{id}` | One payment's full detail. |
 | GET | `/admin/usage?page=&pageSize=` | Every org's usage/credit-ledger records (the Phase 15 `CreditTransaction` rows), cross-tenant. |
+| GET | `/admin/analytics?granularity=Daily\|Weekly\|Monthly` | Phase 21: platform-wide totals + time series, every organization combined. See [ANALYTICS.md](ANALYTICS.md). |
+
+### Analytics (`/api/analytics`)
+
+Phase 21. Real database-aggregate queries - see [ANALYTICS.md](ANALYTICS.md).
+The platform-wide equivalent is `GET /api/admin/analytics` (see the Admin
+section above).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/analytics/overview?granularity=Daily\|Weekly\|Monthly` | The caller's organization's real totals + per-metric time series (properties created, marketing kits generated, assets generated, downloads, public page views, shares, credits consumed, revenue, active users). Defaults to `Daily`. |
 
 ### System
 
@@ -243,10 +256,12 @@ stack trace.
 
 ## Planned endpoints (not yet implemented)
 
-Analytics routes (Phase 21). Admin routes shipped in Phase 20 (see
-`/admin` above and [ADMIN.md](ADMIN.md)). Credit purchase shipped in
-Phase 16 (see `/billing` above); the public `/property/{slug}` page
-shipped in Phase 18 (see `/public/properties` above). (The SignalR
-`MarketingJobHub` mentioned in earlier drafts of this doc already shipped
-in Phase 7 — see [AI.md](AI.md) — the frontend just polls instead of
-using it, a V1 choice, not a missing endpoint.)
+Everything through Phase 21 (Analytics) has shipped: admin routes
+(Phase 20, see `/admin` above and [ADMIN.md](ADMIN.md)), analytics
+routes (Phase 21, see `/analytics` and `/admin/analytics` above and
+[ANALYTICS.md](ANALYTICS.md)), credit purchase (Phase 16, see `/billing`
+above), and the public `/property/{slug}` page (Phase 18, see
+`/public/properties` above). (The SignalR `MarketingJobHub` mentioned in
+earlier drafts of this doc already shipped in Phase 7 — see
+[AI.md](AI.md) — the frontend just polls instead of using it, a V1
+choice, not a missing endpoint.)

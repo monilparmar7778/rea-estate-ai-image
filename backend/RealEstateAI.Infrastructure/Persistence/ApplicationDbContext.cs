@@ -28,10 +28,18 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<Plan> Plans => Set<Plan>();
     public DbSet<Subscription> Subscriptions => Set<Subscription>();
+    public DbSet<AnalyticsEvent> AnalyticsEvents => Set<AnalyticsEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
+
+        // Phase 21: maps PostgresFunctions.DateTrunc onto Postgres's real
+        // date_trunc(text, timestamp) SQL function, so AnalyticsService can
+        // bucket rows by day/week/month with a database-side GROUP BY
+        // instead of pulling rows into memory to bucket them in .NET.
+        modelBuilder.HasDbFunction(typeof(PostgresFunctions).GetMethod(nameof(PostgresFunctions.DateTrunc))!)
+            .HasName("date_trunc");
 
         // Every entity's Id is a client-generated Guid (see BaseEntity), never
         // database-generated. Without this, EF Core's default convention for

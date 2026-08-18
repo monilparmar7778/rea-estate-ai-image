@@ -25,6 +25,7 @@ public interface IApplicationDbContext
     DbSet<Payment> Payments { get; }
     DbSet<Plan> Plans { get; }
     DbSet<Subscription> Subscriptions { get; }
+    DbSet<AnalyticsEvent> AnalyticsEvents { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

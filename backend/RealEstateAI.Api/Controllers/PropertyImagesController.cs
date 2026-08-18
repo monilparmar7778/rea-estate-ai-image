@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RealEstateAI.Application.Common.Interfaces;
+using RealEstateAI.Application.Features.Analytics;
 using RealEstateAI.Application.Features.Properties;
+using RealEstateAI.Domain.Enums;
 
 namespace RealEstateAI.Api.Controllers;
 
@@ -12,11 +14,13 @@ public class PropertyImagesController : ControllerBase
 {
     private readonly IPropertyImageService _imageService;
     private readonly ICurrentUserService _currentUser;
+    private readonly IAnalyticsEventRecorder _analytics;
 
-    public PropertyImagesController(IPropertyImageService imageService, ICurrentUserService currentUser)
+    public PropertyImagesController(IPropertyImageService imageService, ICurrentUserService currentUser, IAnalyticsEventRecorder analytics)
     {
         _imageService = imageService;
         _currentUser = currentUser;
+        _analytics = analytics;
     }
 
     [HttpPost]
@@ -103,6 +107,7 @@ public class PropertyImagesController : ControllerBase
         }
 
         var download = result.Value!;
+        await _analytics.RecordAsync(organizationId, download.PropertyId, AnalyticsEventType.Download, ct);
         return File(download.Content, download.ContentType, download.FileName);
     }
 

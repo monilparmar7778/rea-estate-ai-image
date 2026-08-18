@@ -1,0 +1,59 @@
+<div>
+  <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+    <p class="text-sm text-slate-500">
+      @if (overview(); as o) {
+        {{ o.from }} – {{ o.to }}
+      }
+    </p>
+    <div class="flex gap-1 bg-slate-100 rounded-lg p-1">
+      @for (g of granularities; track g) {
+        <button
+          type="button"
+          (click)="selectGranularity(g)"
+          [class]="granularity() === g ? 'bg-white shadow text-brand-700' : 'text-slate-500 hover:text-slate-700'"
+          class="px-3 py-1 text-sm font-medium rounded-md transition"
+        >
+          {{ g }}
+        </button>
+      }
+    </div>
+  </div>
+
+  @if (loading()) {
+    <div class="bg-white border border-slate-200 rounded-xl p-6 text-center text-slate-500">Loading...</div>
+  } @else if (!overview()) {
+    <div class="bg-white border border-slate-200 rounded-xl p-6 text-center text-slate-500">No data yet.</div>
+  } @else {
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-8">
+      @for (tile of tiles(); track tile.label) {
+        <div class="bg-white border border-slate-200 rounded-xl p-4">
+          <p class="text-xs text-slate-500 mb-1">{{ tile.label }}</p>
+          <p class="text-xl font-bold text-slate-900">{{ tile.value }}</p>
+        </div>
+      }
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      @for (chart of charts(); track chart.metric) {
+        <div class="bg-white border border-slate-200 rounded-xl p-4">
+          <p class="text-sm font-semibold text-slate-700 mb-3">{{ chart.label }}</p>
+          <div class="flex items-end gap-1 h-32">
+            @for (bar of chart.bars; track bar.label) {
+              <div class="flex-1 flex flex-col items-center justify-end h-full group relative">
+                <div
+                  class="w-full bg-brand-200 group-hover:bg-brand-400 rounded-t transition-colors"
+                  [style.height.%]="bar.heightPct === 0 ? 2 : bar.heightPct"
+                  [title]="bar.label + ': ' + (bar.value | number)"
+                ></div>
+              </div>
+            }
+          </div>
+          <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+            <span>{{ chart.bars[0].label }}</span>
+            <span>{{ chart.bars[chart.bars.length - 1].label }}</span>
+          </div>
+        </div>
+      }
+    </div>
+  }
+</div>

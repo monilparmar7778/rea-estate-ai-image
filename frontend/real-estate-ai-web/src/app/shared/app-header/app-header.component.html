@@ -9,6 +9,9 @@
         <a routerLink="/properties" routerLinkActive="text-brand-700" class="text-slate-500 hover:text-slate-800">
           {{ lang.t('nav.properties') }}
         </a>
+        <a routerLink="/analytics" routerLinkActive="text-brand-700" class="text-slate-500 hover:text-slate-800">
+          {{ lang.t('nav.analytics') }}
+        </a>
         @if (auth.currentUser()?.isPlatformAdmin) {
           <a routerLink="/admin" routerLinkActive="text-brand-700" class="text-slate-500 hover:text-slate-800">
             {{ lang.t('nav.admin') }}

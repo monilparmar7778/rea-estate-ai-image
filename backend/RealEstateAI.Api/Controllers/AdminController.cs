@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RealEstateAI.Application.Features.Admin;
+using RealEstateAI.Application.Features.Analytics;
 using RealEstateAI.Domain.Enums;
 
 namespace RealEstateAI.Api.Controllers;
@@ -19,10 +20,12 @@ namespace RealEstateAI.Api.Controllers;
 public class AdminController : ControllerBase
 {
     private readonly IAdminService _adminService;
+    private readonly IAnalyticsService _analyticsService;
 
-    public AdminController(IAdminService adminService)
+    public AdminController(IAdminService adminService, IAnalyticsService analyticsService)
     {
         _adminService = adminService;
+        _analyticsService = analyticsService;
     }
 
     [HttpGet("organizations")]
@@ -114,5 +117,13 @@ public class AdminController : ControllerBase
     {
         var result = await _adminService.ListUsageAsync(page, pageSize, ct);
         return Ok(result);
+    }
+
+    /// <summary>Phase 21's platform-wide analytics - every organization's data combined. See docs/ANALYTICS.md.</summary>
+    [HttpGet("analytics")]
+    public async Task<IActionResult> GetGlobalAnalytics([FromQuery] AnalyticsGranularity granularity = AnalyticsGranularity.Daily, CancellationToken ct = default)
+    {
+        var overview = await _analyticsService.GetGlobalOverviewAsync(granularity, ct);
+        return Ok(overview);
     }
 }

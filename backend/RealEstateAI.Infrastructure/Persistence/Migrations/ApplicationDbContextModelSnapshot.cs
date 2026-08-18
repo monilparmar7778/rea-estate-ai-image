@@ -85,6 +85,36 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
                     b.ToTable("AiGenerations", (string)null);
                 });
 
+            modelBuilder.Entity("RealEstateAI.Domain.Entities.AnalyticsEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("PropertyId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PropertyId");
+
+                    b.HasIndex("EventType", "CreatedAt");
+
+                    b.HasIndex("OrganizationId", "EventType", "CreatedAt");
+
+                    b.ToTable("AnalyticsEvents", (string)null);
+                });
+
             modelBuilder.Entity("RealEstateAI.Domain.Entities.ContentItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -895,6 +925,17 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("RealEstateAI.Domain.Entities.AiGeneration", b =>
+                {
+                    b.HasOne("RealEstateAI.Domain.Entities.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("RealEstateAI.Domain.Entities.AnalyticsEvent", b =>
                 {
                     b.HasOne("RealEstateAI.Domain.Entities.Organization", "Organization")
                         .WithMany()

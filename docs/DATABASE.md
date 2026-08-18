@@ -23,6 +23,7 @@ PostgreSQL via EF Core Code-First migrations
 | `Payments` | One credit-purchase attempt, order creation through verification/webhook to an optional refund (Phase 16) | `OrganizationId` (indexed), `Provider` (Mock/Razorpay), `OrderId` (unique), `ProviderPaymentId`, `Status` (Created/Paid/Failed/Refunded), `CreditAmount`, `AmountInRupees`, `CreditTransactionId` (links to the CreditTransaction that granted the credits) - see BILLING.md |
 | `Plans` | A configurable subscription tier (Phase 17) - seeded with 4 rows (Free/Starter/Professional/Agency), not final prices | `Slug` (unique), `Name`, `PriceRupeesPerMonth`, `CreditsPerMonth`, `MaxProperties` (`-1` = unlimited), `IsActive`, `DisplayOrder` - see BILLING.md |
 | `Subscriptions` | One organization's current plan (Phase 17) - exactly one row per org | `OrganizationId` (unique), `PlanId` (FK, `Restrict` delete), `Status` (Active/Cancelled/Expired), `StartedAt`, `CurrentPeriodEnd`, `CancelledAt` - see BILLING.md |
+| `AnalyticsEvents` | Insert-only trackable event (Phase 21) - PropertyView/Download/Share, never read back individually, only aggregated | `OrganizationId` (indexed with `EventType`+`CreatedAt`, and again alone with `EventType`+`CreatedAt` for admin's global queries), `PropertyId` (indexed, no FK - same "survive the property's deletion" reasoning as `AiGenerations`), `EventType`, `CreatedAt` - see ANALYTICS.md |
 
 All primary keys are `uuid` (GUID), generated client-side
 (`Guid.NewGuid()` in `BaseEntity`). `AuditableEntity` adds `CreatedAt` /
@@ -75,6 +76,19 @@ the database level - that's an application-layer invariant
 [AI.md](AI.md)'s "Duplicate job behavior"), not a DB constraint, since
 "active" depends on `Status`, which a unique index can't conditionally
 filter on portably.
+
+## Custom SQL function mapping
+
+`ApplicationDbContext.OnModelCreating` registers one user-defined EF Core
+function mapping: `PostgresFunctions.DateTrunc` → Postgres's native
+`date_trunc(text, timestamp)`, used by Phase 21's `AnalyticsService` to
+bucket rows by day/week/month with a database-side `GROUP BY` instead of
+pulling rows into memory to bucket them in .NET.
+`Npgsql.EntityFrameworkCore.PostgreSQL` 8.0.10 doesn't ship a built-in
+`EF.Functions.DateTrunc` translation (confirmed by reflecting
+`NpgsqlDbFunctionsExtensions` at development time - it isn't there), so
+this uses the officially documented EF Core "user-defined function
+mapping" pattern instead. See [ANALYTICS.md](ANALYTICS.md).
 
 ## Planned tables (not yet migrated)
 

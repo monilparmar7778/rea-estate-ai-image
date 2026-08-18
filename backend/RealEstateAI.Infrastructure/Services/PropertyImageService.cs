@@ -393,6 +393,6 @@ public class PropertyImageService : IPropertyImageService
         var contentType = ContentTypeFromStorageKey(storageKey);
         var fileName = SafeFilenames.Build($"{image.Property.Title}-photo-{image.DisplayOrder + 1}", Path.GetExtension(storageKey));
 
-        return Result<DownloadFileResult>.Success(new DownloadFileResult(content, contentType, fileName));
+        return Result<DownloadFileResult>.Success(new DownloadFileResult(content, contentType, fileName, propertyId));
     }
 }

@@ -205,5 +205,14 @@
         </table>
       </div>
     }
+
+    @if (activeTab() === 'analytics') {
+      <app-analytics-overview
+        [overview]="analytics()"
+        [loading]="loading()"
+        [granularity]="analyticsGranularity()"
+        (granularityChange)="onAnalyticsGranularityChange($event)"
+      />
+    }
   }
 </div>

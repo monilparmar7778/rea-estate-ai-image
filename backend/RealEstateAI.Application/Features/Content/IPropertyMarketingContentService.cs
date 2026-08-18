@@ -35,4 +35,7 @@ public interface IPropertyMarketingContentService
     /// asset that hasn't completed successfully.
     /// </summary>
     Task<Result<DownloadFileResult>> GetDownloadAsync(Guid organizationId, Guid assetId, int? sequence, CancellationToken ct = default);
+
+    /// <summary>Phase 21: records a Share analytics event for the Marketing Kit page's Share button.</summary>
+    Task<Result<bool>> RecordShareAsync(Guid organizationId, Guid assetId, CancellationToken ct = default);
 }

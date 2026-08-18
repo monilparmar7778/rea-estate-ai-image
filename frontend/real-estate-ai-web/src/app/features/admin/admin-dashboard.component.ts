@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { AdminService } from '../../core/services/admin.service';
 import { AppHeaderComponent } from '../../shared/app-header/app-header.component';
+import { AnalyticsOverviewComponent } from '../../shared/analytics-overview/analytics-overview.component';
 import { formatIndianCurrency } from '../../core/utils/indian-currency';
 import {
   AdminMarketingJob,
@@ -10,8 +11,9 @@ import {
   AdminUsageRecord,
   AdminUserSummary,
 } from '../../core/models/admin.models';
+import { AnalyticsGranularity, AnalyticsOverview } from '../../core/models/analytics.models';
 
-type Tab = 'organizations' | 'users' | 'jobs' | 'payments' | 'usage';
+type Tab = 'organizations' | 'users' | 'jobs' | 'payments' | 'usage' | 'analytics';
 
 /**
  * Phase 20's admin dashboard - real data, real actions, every call going
@@ -23,7 +25,7 @@ type Tab = 'organizations' | 'users' | 'jobs' | 'payments' | 'usage';
 @Component({
   selector: 'app-admin-dashboard',
   standalone: true,
-  imports: [AppHeaderComponent, DatePipe],
+  imports: [AppHeaderComponent, DatePipe, AnalyticsOverviewComponent],
   templateUrl: './admin-dashboard.component.html',
 })
 export class AdminDashboardComponent {
@@ -31,7 +33,7 @@ export class AdminDashboardComponent {
 
   protected readonly formatIndianCurrency = formatIndianCurrency;
 
-  protected readonly tabs: Tab[] = ['organizations', 'users', 'jobs', 'payments', 'usage'];
+  protected readonly tabs: Tab[] = ['organizations', 'users', 'jobs', 'payments', 'usage', 'analytics'];
   readonly activeTab = signal<Tab>('organizations');
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
@@ -42,6 +44,8 @@ export class AdminDashboardComponent {
   readonly payments = signal<AdminPayment[]>([]);
   readonly usage = signal<AdminUsageRecord[]>([]);
   readonly failedOnly = signal(false);
+  readonly analytics = signal<AnalyticsOverview | null>(null);
+  readonly analyticsGranularity = signal<AnalyticsGranularity>('Daily');
 
   constructor() {
     this.loadActiveTab();
@@ -102,7 +106,21 @@ export class AdminDashboardComponent {
           error: () => this.onLoadError(),
         });
         break;
+      case 'analytics':
+        this.adminService.getGlobalAnalytics(this.analyticsGranularity()).subscribe({
+          next: (overview) => {
+            this.analytics.set(overview);
+            this.loading.set(false);
+          },
+          error: () => this.onLoadError(),
+        });
+        break;
     }
+  }
+
+  onAnalyticsGranularityChange(g: AnalyticsGranularity) {
+    this.analyticsGranularity.set(g);
+    this.loadActiveTab();
   }
 
   private onLoadError() {

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using RealEstateAI.Application.Common;
 using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Common.Models;
+using RealEstateAI.Application.Features.Analytics;
 using RealEstateAI.Application.Features.Content;
 using RealEstateAI.Application.Features.Credits;
 using RealEstateAI.Domain.Entities;
@@ -73,6 +74,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
     private readonly IBrochureRenderingService _brochureRenderer;
     private readonly IReelRenderingService _reelRenderer;
     private readonly ICreditService _creditService;
+    private readonly IAnalyticsEventRecorder _analytics;
     private readonly CreditCostOptions _creditCosts;
     private readonly ILogger<PropertyMarketingContentService> _logger;
 
@@ -85,6 +87,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         IBrochureRenderingService brochureRenderer,
         IReelRenderingService reelRenderer,
         ICreditService creditService,
+        IAnalyticsEventRecorder analytics,
         IOptions<CreditCostOptions> creditCosts,
         ILogger<PropertyMarketingContentService> logger)
     {
@@ -96,6 +99,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         _brochureRenderer = brochureRenderer;
         _reelRenderer = reelRenderer;
         _creditService = creditService;
+        _analytics = analytics;
         _creditCosts = creditCosts.Value;
         _logger = logger;
     }
@@ -288,7 +292,23 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         var labelSuffix = asset.AssetType == MarketingAssetType.CarouselImages ? $"-slide-{(sequence ?? 0) + 1}" : string.Empty;
         var fileName = SafeFilenames.Build($"{asset.Property.Title}-{asset.AssetType}{labelSuffix}-{asset.Language}", Path.GetExtension(storageKey));
 
-        return Result<DownloadFileResult>.Success(new DownloadFileResult(content, contentType, fileName));
+        return Result<DownloadFileResult>.Success(new DownloadFileResult(content, contentType, fileName, asset.Property.Id));
+    }
+
+    public async Task<Result<bool>> RecordShareAsync(Guid organizationId, Guid assetId, CancellationToken ct = default)
+    {
+        var asset = await _db.MarketingAssets
+            .Where(a => a.Id == assetId && a.OrganizationId == organizationId)
+            .Select(a => new { a.PropertyId })
+            .FirstOrDefaultAsync(ct);
+
+        if (asset is null)
+        {
+            return Result<bool>.Failure("Content asset not found.");
+        }
+
+        await _analytics.RecordAsync(organizationId, asset.PropertyId, AnalyticsEventType.Share, ct);
+        return Result<bool>.Success(true);
     }
 
     private static string ContentTypeFromExtension(string storageKey) => Path.GetExtension(storageKey).ToLowerInvariant() switch

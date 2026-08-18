@@ -40,7 +40,8 @@ check before relying on it.**
 | 18 | Public Property Landing Page (a real, anonymous `/property/{slug}` page - photos, price/BHK/area, amenities, description, real Contact/WhatsApp/Share CTAs - backed by a deliberately separate, minimal public API shape that never exposes internal ids, organization internals, or the exact address; publish/unpublish is a real backend-enforced toggle, defaulting private; a real Angular 19 compiler quirk was found and worked around while building it - see PUBLIC_PAGES.md) | ✅ Done, tested end-to-end |
 | 19 | Share / Download System (real, authenticated, org-scoped download endpoints for every photo/poster/carousel-slide/brochure/reel - real bytes, `Content-Disposition: attachment`, safe server-chosen filenames, never a raw storage path; a CORS `Content-Disposition`-exposure bug found and fixed before it could ship broken; real, tested path-traversal defense-in-depth even though the client never supplies a storage key today) | ✅ Done, tested end-to-end |
 | 20 | Admin Dashboard (real cross-organization `/api/admin/*` endpoints and an `/admin` UI - organizations/users/marketing jobs/payments/usage, suspend org/user, adjust credits, retry a failed job; gated by a dedicated `PlatformAdmin` JWT-claim policy, never by any org-level role, and bootstrapped only via a `PLATFORM_ADMIN_EMAILS` env var; enforcing suspension end-to-end surfaced and fixed a real, independent security gap where a suspended user's existing refresh token could still mint new access tokens) | ✅ Done, tested end-to-end |
-| 21+ | Analytics | 🚧 Not started |
+| 21 | Analytics (real database-aggregate dashboards - properties created, marketing kits generated, assets generated, downloads, public page views, shares, credits consumed, revenue, active users; daily/weekly/monthly charts; organization-scoped for normal users at `/analytics`, platform-wide for admins via a tab on `/admin`; every query is a real `GROUP BY`/`COUNT`/`SUM` pushed to Postgres via a custom `date_trunc` function mapping, never a full in-memory scan) | ✅ Done, tested end-to-end |
+| 22+ | AI Provider Management | 🚧 Not started |
 
 Everything marked ✅ has been built for real, compiled, and verified against
 a live Postgres database (not mocked out) — see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
@@ -124,6 +125,7 @@ and only switches to Gemini when a key is configured. See
 - [PUBLIC_PAGES.md](docs/PUBLIC_PAGES.md)
 - [DOWNLOADS.md](docs/DOWNLOADS.md)
 - [ADMIN.md](docs/ADMIN.md)
+- [ANALYTICS.md](docs/ANALYTICS.md)
 
 ## License
 

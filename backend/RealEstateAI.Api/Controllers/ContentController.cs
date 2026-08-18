@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RealEstateAI.Application.Common.Interfaces;
+using RealEstateAI.Application.Features.Analytics;
 using RealEstateAI.Application.Features.Content;
 using RealEstateAI.Domain.Enums;
 
@@ -13,12 +14,14 @@ public class ContentController : ControllerBase
     private readonly IPropertyMarketingContentService _contentService;
     private readonly ICurrentUserService _currentUser;
     private readonly ILanguageService _languageService;
+    private readonly IAnalyticsEventRecorder _analytics;
 
-    public ContentController(IPropertyMarketingContentService contentService, ICurrentUserService currentUser, ILanguageService languageService)
+    public ContentController(IPropertyMarketingContentService contentService, ICurrentUserService currentUser, ILanguageService languageService, IAnalyticsEventRecorder analytics)
     {
         _contentService = contentService;
         _currentUser = currentUser;
         _languageService = languageService;
+        _analytics = analytics;
     }
 
     [HttpPost("api/properties/{propertyId:guid}/content/generate")]
@@ -124,7 +127,21 @@ public class ContentController : ControllerBase
         }
 
         var download = result.Value!;
+        await _analytics.RecordAsync(organizationId, download.PropertyId, AnalyticsEventType.Download, ct);
         return File(download.Content, download.ContentType, download.FileName);
+    }
+
+    /// <summary>Phase 21: records that the Marketing Kit page's Share action was used for this asset.</summary>
+    [HttpPost("api/content/{id:guid}/share")]
+    public async Task<IActionResult> RecordShare(Guid id, CancellationToken ct)
+    {
+        if (!TryGetOrganizationId(out var organizationId, out var forbidden))
+        {
+            return forbidden;
+        }
+
+        var result = await _contentService.RecordShareAsync(organizationId, id, ct);
+        return result.Succeeded ? NoContent() : NotFound(new { error = result.Error });
     }
 
     private bool TryGetOrganizationId(out Guid organizationId, out IActionResult forbiddenResult)
