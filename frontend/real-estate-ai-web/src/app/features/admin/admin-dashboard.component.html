@@ -287,5 +287,36 @@
         </div>
       </div>
     }
+
+    @if (activeTab() === 'audit') {
+      <div class="bg-white border border-slate-200 rounded-xl overflow-hidden overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-2">When</th>
+              <th class="px-4 py-2">Actor</th>
+              <th class="px-4 py-2">Action</th>
+              <th class="px-4 py-2">Target</th>
+              <th class="px-4 py-2">Detail</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (entry of auditLog(); track entry.id) {
+              <tr class="border-t border-slate-100">
+                <td class="px-4 py-2 text-slate-600 whitespace-nowrap">{{ entry.createdAt | date: 'medium' }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ entry.actorEmail }}</td>
+                <td class="px-4 py-2 font-medium text-slate-900">{{ entry.action }}</td>
+                <td class="px-4 py-2 text-slate-600">{{ entry.targetType }}</td>
+                <td class="px-4 py-2 text-slate-600 max-w-md truncate" [title]="entry.detail ?? ''">{{ entry.detail }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5" class="px-4 py-6 text-center text-slate-400">No admin actions recorded yet.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
   }
 </div>

@@ -32,6 +32,20 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("Jwt__Audience", "RealEstateAI");
         Environment.SetEnvironmentVariable("Jwt__AccessTokenMinutes", "15");
         Environment.SetEnvironmentVariable("Jwt__RefreshTokenDays", "30");
+
+        // Phase 26's rate limiter (see Program.cs) partitions by client IP,
+        // but ASP.NET Core's in-memory TestServer never populates
+        // HttpContext.Connection.RemoteIpAddress, so every request across
+        // this entire suite shares one partition key ("unknown"). The
+        // production-realistic default limits (RateLimitSettings) would be
+        // hit almost immediately at real test volume - this isn't testing
+        // this app's logic, just ASP.NET Core's rate limiter under an
+        // artificial single-IP load no real deployment would produce, so
+        // it's raised here the same way every other environment-specific
+        // setting in this factory is. The rate limiter itself is verified
+        // directly, independent of HTTP, by RateLimitingTests.
+        Environment.SetEnvironmentVariable("RateLimiting__GlobalPermitLimit", "1000000");
+        Environment.SetEnvironmentVariable("RateLimiting__AuthPermitLimit", "1000000");
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

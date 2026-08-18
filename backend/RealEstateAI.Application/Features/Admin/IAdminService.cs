@@ -34,4 +34,7 @@ public interface IAdminService
     Task<Result<AdminPaymentDto>> GetPaymentAsync(Guid paymentId, CancellationToken ct = default);
 
     Task<PagedResult<AdminUsageRecordDto>> ListUsageAsync(int page, int pageSize, CancellationToken ct = default);
+
+    /// <summary>Phase 26: every mutating admin action (suspend/unsuspend org or user, adjust credits, retry a job) writes a real AuditLog row - this reads them back, newest first.</summary>
+    Task<PagedResult<AdminAuditLogDto>> ListAuditLogAsync(int page, int pageSize, CancellationToken ct = default);
 }

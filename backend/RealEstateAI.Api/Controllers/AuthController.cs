@@ -3,12 +3,20 @@ using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.RateLimiting;
 using RealEstateAI.Application.Features.Auth;
 
 namespace RealEstateAI.Api.Controllers;
 
+/// <summary>
+/// Phase 26: every action here is subject to the tight "auth" rate-limit
+/// policy (see Program.cs) - these are the unauthenticated endpoints a
+/// credential-stuffing or registration-spam attempt would actually
+/// target, so they get a much lower ceiling than the rest of the API.
+/// </summary>
 [ApiController]
 [Route("api/auth")]
+[EnableRateLimiting("auth")]
 public class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;

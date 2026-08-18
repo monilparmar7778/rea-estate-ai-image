@@ -28,3 +28,8 @@ public record AdminPaymentDto(
 public record AdminUsageRecordDto(
     Guid Id, Guid OrganizationId, string OrganizationName, CreditTransactionType Type, int Amount,
     string Description, string? Provider, string? Model, long? DurationMs, DateTime CreatedAt);
+
+/// <summary>Phase 26 ("Application Security Hardening"). See AuditLog's doc comment.</summary>
+public record AdminAuditLogDto(
+    Guid Id, Guid? ActorUserId, string ActorEmail, string Action, string TargetType, Guid TargetId,
+    string? Detail, DateTime CreatedAt);

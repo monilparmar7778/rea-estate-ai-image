@@ -1,5 +1,8 @@
+using System.Net;
 using System.Text;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using RealEstateAI.Api.Middleware;
@@ -132,6 +135,42 @@ builder.Services.AddCors(options =>
     });
 });
 
+// Phase 26 ("Application Security Hardening"). Read directly from
+// configuration (same "read at startup, not via IOptions" pattern as
+// jwtSettings above) since AddRateLimiter's policy factories are built
+// once here, not re-resolved per request.
+var rateLimitSettings = builder.Configuration.GetSection("RateLimiting").Get<RateLimitSettings>() ?? new RateLimitSettings();
+
+static string ClientPartitionKey(HttpContext context) =>
+    context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = (int)HttpStatusCode.TooManyRequests;
+
+    // A generous ceiling across the whole API, per client IP - protects
+    // against a runaway client/script, not meant to be hit by real usage.
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        RateLimitPartition.GetFixedWindowLimiter(ClientPartitionKey(context), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = rateLimitSettings.GlobalPermitLimit,
+            Window = TimeSpan.FromSeconds(rateLimitSettings.GlobalWindowSeconds),
+            QueueLimit = 0,
+        }));
+
+    // A much tighter policy specifically for the unauthenticated auth
+    // endpoints (register/login/refresh/logout) - the ones a credential-
+    // stuffing or registration-spam attempt would actually target. See
+    // AuthController's [EnableRateLimiting("auth")].
+    options.AddPolicy("auth", context =>
+        RateLimitPartition.GetFixedWindowLimiter(ClientPartitionKey(context), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = rateLimitSettings.AuthPermitLimit,
+            Window = TimeSpan.FromSeconds(rateLimitSettings.AuthWindowSeconds),
+            QueueLimit = 0,
+        }));
+});
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
@@ -139,8 +178,18 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
+else if (!app.Environment.IsEnvironment("Testing"))
+{
+    // Standard ASP.NET Core HSTS - tells the browser to only ever reach
+    // this API over HTTPS from now on. Skipped in dev (no real TLS cert)
+    // and in the integration test host (TestServer isn't a real HTTPS
+    // listener, so this would just be a no-op header assertion, not a
+    // real behavior to test).
+    app.UseHsts();
+}
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
+app.UseMiddleware<SecurityHeadersMiddleware>();
 
 app.UseSerilogRequestLogging();
 
@@ -165,6 +214,8 @@ if (string.Equals(storageSettings.Provider, "Local", StringComparison.OrdinalIgn
 }
 
 app.UseCors("Frontend");
+
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();

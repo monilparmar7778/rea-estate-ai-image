@@ -7,6 +7,10 @@ Base URL (dev): `http://localhost:5299/api`. Interactive docs at
 
 ### Auth (`/api/auth`)
 
+Every route here is subject to Phase 26's tight "auth" rate-limit policy
+(default 20 requests/minute per client IP - see
+[SECURITY.md](SECURITY.md)) - a `429 Too Many Requests` past that limit.
+
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | POST | `/auth/register` | none | Creates a `User` + `Organization` (role `AgencyOwner`) + membership. Returns tokens. |
@@ -229,6 +233,7 @@ every route sees data across all organizations. See [ADMIN.md](ADMIN.md).
 | GET | `/admin/ai/status` | Phase 22: which AI provider is actually active + whether Gemini is independently configured. See [AI.md](AI.md#ai-provider-management-phase-22). |
 | GET | `/admin/ai/stats?days=30` | Phase 22: real usage/cost/latency stats per (Provider, Model), from the AiGenerations audit trail. |
 | POST | `/admin/ai/test-connection` | Phase 22: a real, live Gemini API call - honestly reports failure if no key is configured or the call doesn't succeed. Never fabricates success. |
+| GET | `/admin/audit-log?page=&pageSize=` | Phase 26: every mutating admin action's real, attributed audit trail (who, what, on what, when). See [SECURITY.md](SECURITY.md). |
 
 ### Analytics (`/api/analytics`)
 

@@ -93,3 +93,15 @@ export interface AiConnectionTestResult {
   message: string;
   durationMs: number | null;
 }
+
+/** Phase 26 ("Application Security Hardening"). See docs/SECURITY.md. */
+export interface AdminAuditLogEntry {
+  id: string;
+  actorUserId: string | null;
+  actorEmail: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  detail: string | null;
+  createdAt: string;
+}

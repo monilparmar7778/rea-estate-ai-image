@@ -74,7 +74,66 @@ the same for the Phase 8 enhance endpoint.
   or the API response - always the fixed string "Image enhancement failed.
   Please try again." See [AI.md](AI.md)'s "Image Enhancement".
 
+## Application Security Hardening (Phase 26)
+
+The three items previously listed here as "planned, not yet implemented"
+are now real:
+
+- **Rate limiting** (`Program.cs`, `Microsoft.AspNetCore.RateLimiting`,
+  built into .NET 8 - no extra package). Two fixed-window policies,
+  configured via `RateLimiting:*` (see `appsettings.json`), both
+  partitioned per client IP: a generous global ceiling across the whole
+  API (default 300 req/min - protects against a runaway client, not
+  meant to be hit by real usage), and a much tighter one
+  (`[EnableRateLimiting("auth")]` on `AuthController`, default 20
+  req/min) specifically for the unauthenticated auth endpoints
+  (register/login/refresh/logout) - the ones a credential-stuffing or
+  registration-spam attempt would actually target. Exceeding a limit
+  returns a real `429 Too Many Requests`, `QueueLimit = 0` (immediate
+  rejection, never a delayed/queued response). Verified directly -
+  `RateLimitingTests` constructs the identical limiter shape (same
+  `PermitLimit`/`Window`/`QueueLimit`) and proves it permits exactly the
+  configured count then rejects the next request, and that two different
+  partition keys (client IPs) get independent budgets - done this way
+  rather than through the full HTTP pipeline because Program.cs reads
+  `RateLimiting:*` eagerly at startup (same timing constraint as
+  `JwtSettings`), so exercising a deliberately tiny limit safely would
+  need a process-global environment-variable override racing against
+  every other test class sharing the same test process - a real risk to
+  the rest of the suite's stability, not just an inconvenience.
+- **Security headers** (`SecurityHeadersMiddleware`, registered
+  unconditionally, early in the pipeline) - `X-Content-Type-Options:
+  nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy:
+  strict-origin-when-cross-origin`, `Permissions-Policy` (denies
+  geolocation/camera/microphone/payment), and a strict
+  `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`
+  - safe unconditionally because this API only ever serves JSON and (when
+  `Storage:Provider=Local`) static image files, never HTML/JS/CSS of its
+  own. `app.UseHsts()` is added for non-Development, non-Testing
+  environments (skipped in dev - no real TLS cert; skipped for the
+  integration test host - `TestServer` isn't a real HTTPS listener, so
+  asserting on that header there would test ASP.NET Core's HSTS
+  middleware, not this app). Verified by `SecurityHeadersTests` against
+  both a 200 and a 401 response, proving the headers apply regardless of
+  outcome.
+- **Audit logging** (`AuditLog` entity + `IAdminService.ListAuditLogAsync`,
+  `GET /api/admin/audit-log`) - every mutating admin action (suspend/
+  unsuspend an organization or user, adjust credits, retry a marketing
+  job) writes a real, attributed row: who (`ActorUserId`/`ActorEmail`,
+  from `ICurrentUserService` - the same validated-JWT identity source
+  used everywhere else in this codebase), what (`Action`), on what
+  (`TargetType`/`TargetId`), and any relevant detail (e.g. a credit
+  adjustment's delta and reason). Closes the identical gap docs/ADMIN.md
+  used to flag. Insert-only, never updated or deleted - see
+  [ADMIN.md](ADMIN.md) for the dashboard's "Audit Log" tab. Verified by
+  `AuditLogTests`: each of the four mutating actions is asserted to
+  produce a real row with the correct actor email and target, and the
+  endpoint is confirmed admin-only (401/403) like the rest of Phase 20's
+  surface.
+
 ## Planned / not yet implemented
 
-- Rate limiting, security headers (HSTS, CSP, etc.), audit logging — all
-  designed into the phase plan but not yet coded.
+- No malware/virus scanning on file uploads - see
+  [STORAGE.md](STORAGE.md)'s "File/Media Security" section for what real
+  mitigations *are* in place and why this specific gap is honestly
+  documented rather than silently thin.

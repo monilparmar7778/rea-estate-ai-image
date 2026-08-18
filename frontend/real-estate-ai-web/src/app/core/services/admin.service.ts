@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { ApiService } from './api.service';
 import { PagedResult } from '../models/property.models';
 import {
+  AdminAuditLogEntry,
   AdminMarketingJob,
   AdminOrganizationDetail,
   AdminOrganizationSummary,
@@ -83,5 +84,10 @@ export class AdminService {
 
   testAiConnection() {
     return this.api.post<AiConnectionTestResult>('/admin/ai/test-connection', null);
+  }
+
+  /** Phase 26 ("Application Security Hardening"). See docs/SECURITY.md. */
+  listAuditLog(page = 1, pageSize = 50) {
+    return this.api.get<PagedResult<AdminAuditLogEntry>>('/admin/audit-log', { page, pageSize });
   }
 }

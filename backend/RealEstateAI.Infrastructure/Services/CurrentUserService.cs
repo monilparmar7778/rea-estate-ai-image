@@ -1,3 +1,4 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using RealEstateAI.Application.Common.Interfaces;
@@ -25,6 +26,8 @@ public class CurrentUserService : ICurrentUserService
             return Guid.TryParse(value, out var id) ? id : null;
         }
     }
+
+    public string? Email => User?.FindFirstValue(JwtRegisteredClaimNames.Email);
 
     public Guid? OrganizationId
     {

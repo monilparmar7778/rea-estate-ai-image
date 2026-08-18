@@ -76,15 +76,23 @@ Two new columns, both real and enforced, not cosmetic flags:
 ## What the dashboard actually does
 
 All of this is driven by real `GET`/`POST` calls — see the Admin section
-of [API.md](API.md) for the full route table. Summary of the five tabs:
+of [API.md](API.md) for the full route table. Summary of the eight tabs:
 
 | Tab | Shows | Actions |
 |---|---|---|
-| Organizations | Name, plan, member count, property count, credit balance, suspended state (bounded per-page aggregate queries, capped at 100/page) | Suspend/unsuspend, adjust credits (amount + reason, both real inputs — see below) |
+| Organizations | Name, plan, member count, property count, credit balance, suspended state (a single query with correlated subqueries per Phase 25 - see [DATABASE.md](DATABASE.md), capped at 100/page) | Suspend/unsuspend, adjust credits (amount + reason, both real inputs — see below) |
 | Users | Name, email, organizations, admin badge, active/suspended state | Suspend/unsuspend |
 | Marketing jobs | Every org's jobs, status, progress, retry count, error message; filterable to failed-only | Retry a failed job — delegates to the real `IMarketingJobService.RetryJobAsync`, the same retry-cap/atomic-transition logic used everywhere else, not a duplicated admin-only code path |
 | Payments | Every org's payment attempts, provider, amount, credits, status, date | Read-only |
 | Usage | Every org's `CreditTransaction` rows (the same Phase 15 usage-metering records, exposed cross-tenant here) | Read-only |
+| Analytics | Phase 21's platform-wide analytics overview, every organization combined | Read-only (granularity switcher) |
+| AI Providers | Phase 22's active-provider status and 30-day usage stats, plus a real live Gemini connection test | Test Gemini connection |
+| Audit Log | Phase 26's real, attributed record of every mutating admin action above — who, what, on what, when | Read-only |
+
+Every action in the first three tabs (suspend/unsuspend org, suspend/
+unsuspend user, adjust credits, retry a job) writes a real row to the
+Audit Log tab — see [SECURITY.md](SECURITY.md)'s "Application Security
+Hardening" for what's actually recorded.
 
 Credit adjustment (`POST /api/admin/organizations/{id}/credits/adjust`)
 goes through the same atomic, race-safe credit-mutation path
@@ -109,11 +117,6 @@ both redirected).
 
 ## Known V1 limitations (honestly scoped, not hidden)
 
-- No audit log of *who* performed which admin action yet (`AuditLog` is
-  still a planned table — see [DATABASE.md](DATABASE.md)). Every admin
-  action is real and takes effect immediately; it just isn't yet
-  attributed to a specific admin user in a separate log table beyond
-  standard request logging.
 - Credit-adjustment reason and suspension are not yet surfaced back to
   the affected organization's own users (e.g. no "your organization was
   suspended" banner) — out of scope for Phase 20, a real gap worth

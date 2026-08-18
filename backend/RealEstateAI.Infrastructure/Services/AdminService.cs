@@ -4,6 +4,7 @@ using RealEstateAI.Application.Common.Models;
 using RealEstateAI.Application.Features.Admin;
 using RealEstateAI.Application.Features.Credits;
 using RealEstateAI.Application.Features.MarketingJobs;
+using RealEstateAI.Domain.Entities;
 using RealEstateAI.Domain.Enums;
 
 namespace RealEstateAI.Infrastructure.Services;
@@ -14,12 +15,29 @@ public class AdminService : IAdminService
     private readonly IApplicationDbContext _db;
     private readonly ICreditService _creditService;
     private readonly IMarketingJobService _jobService;
+    private readonly ICurrentUserService _currentUser;
 
-    public AdminService(IApplicationDbContext db, ICreditService creditService, IMarketingJobService jobService)
+    public AdminService(IApplicationDbContext db, ICreditService creditService, IMarketingJobService jobService, ICurrentUserService currentUser)
     {
         _db = db;
         _creditService = creditService;
         _jobService = jobService;
+        _currentUser = currentUser;
+    }
+
+    /// <summary>Phase 26: writes one real AuditLog row for a mutating admin action, called only after that action's own change has already been saved successfully. Not wrapped in a try/catch - a genuine DB failure here would mean the underlying connection is already broken, which the action's own SaveChangesAsync call would have surfaced first.</summary>
+    private async Task WriteAuditLogAsync(string action, string targetType, Guid targetId, string? detail, CancellationToken ct)
+    {
+        _db.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = _currentUser.UserId,
+            ActorEmail = _currentUser.Email ?? "unknown",
+            Action = action,
+            TargetType = targetType,
+            TargetId = targetId,
+            Detail = detail,
+        });
+        await _db.SaveChangesAsync(ct);
     }
 
     public async Task<PagedResult<AdminOrganizationSummaryDto>> ListOrganizationsAsync(int page, int pageSize, CancellationToken ct = default)
@@ -99,6 +117,7 @@ public class AdminService : IAdminService
 
         org.IsSuspended = suspended;
         await _db.SaveChangesAsync(ct);
+        await WriteAuditLogAsync(suspended ? "SuspendOrganization" : "UnsuspendOrganization", "Organization", organizationId, org.Name, ct);
         return Result<bool>.Success(true);
     }
 
@@ -137,6 +156,7 @@ public class AdminService : IAdminService
 
         user.IsActive = active;
         await _db.SaveChangesAsync(ct);
+        await WriteAuditLogAsync(active ? "UnsuspendUser" : "SuspendUser", "User", userId, user.Email, ct);
         return Result<bool>.Success(true);
     }
 
@@ -149,9 +169,13 @@ public class AdminService : IAdminService
         }
 
         var result = await _creditService.AdminAdjustAsync(organizationId, delta, reason, ct);
-        return result.Succeeded
-            ? Result<int>.Success(result.Value!.BalanceAfter)
-            : Result<int>.Failure(result.Error!);
+        if (!result.Succeeded)
+        {
+            return Result<int>.Failure(result.Error!);
+        }
+
+        await WriteAuditLogAsync("AdjustCredits", "Organization", organizationId, $"Delta: {delta:+#;-#;0}, Reason: {reason}, New balance: {result.Value!.BalanceAfter}", ct);
+        return Result<int>.Success(result.Value!.BalanceAfter);
     }
 
     public async Task<PagedResult<AdminMarketingJobDto>> ListMarketingJobsAsync(MarketingJobStatus? status, int page, int pageSize, CancellationToken ct = default)
@@ -196,6 +220,8 @@ public class AdminService : IAdminService
         {
             return Result<AdminMarketingJobDto>.Failure(retryResult.Error!);
         }
+
+        await WriteAuditLogAsync("RetryMarketingJob", "MarketingJob", jobId, $"Property: {job.Property.Title}, Organization: {job.Organization.Name}", ct);
 
         var refreshed = retryResult.Value!;
         return Result<AdminMarketingJobDto>.Success(new AdminMarketingJobDto(
@@ -243,6 +269,22 @@ public class AdminService : IAdminService
             t.Id, t.OrganizationId, t.Organization.Name, t.Type, t.Amount, t.Description, t.Provider, t.Model, t.DurationMs, t.CreatedAt)).ToList();
 
         return new PagedResult<AdminUsageRecordDto>(items, clampedPage, clampedPageSize, totalCount);
+    }
+
+    public async Task<PagedResult<AdminAuditLogDto>> ListAuditLogAsync(int page, int pageSize, CancellationToken ct = default)
+    {
+        var (clampedPage, clampedPageSize) = Clamp(page, pageSize);
+
+        var query = _db.AuditLogs.AsNoTracking().OrderByDescending(a => a.CreatedAt);
+        var totalCount = await query.CountAsync(ct);
+
+        var items = await query
+            .Skip((clampedPage - 1) * clampedPageSize)
+            .Take(clampedPageSize)
+            .Select(a => new AdminAuditLogDto(a.Id, a.ActorUserId, a.ActorEmail, a.Action, a.TargetType, a.TargetId, a.Detail, a.CreatedAt))
+            .ToListAsync(ct);
+
+        return new PagedResult<AdminAuditLogDto>(items, clampedPage, clampedPageSize, totalCount);
     }
 
     private async Task<string> GetPlanNameAsync(Guid organizationId, CancellationToken ct)

@@ -5,6 +5,7 @@ import { AppHeaderComponent } from '../../shared/app-header/app-header.component
 import { AnalyticsOverviewComponent } from '../../shared/analytics-overview/analytics-overview.component';
 import { formatIndianCurrency } from '../../core/utils/indian-currency';
 import {
+  AdminAuditLogEntry,
   AdminMarketingJob,
   AdminOrganizationSummary,
   AdminPayment,
@@ -16,7 +17,7 @@ import {
 } from '../../core/models/admin.models';
 import { AnalyticsGranularity, AnalyticsOverview } from '../../core/models/analytics.models';
 
-type Tab = 'organizations' | 'users' | 'jobs' | 'payments' | 'usage' | 'analytics' | 'ai';
+type Tab = 'organizations' | 'users' | 'jobs' | 'payments' | 'usage' | 'analytics' | 'ai' | 'audit';
 
 /**
  * Phase 20's admin dashboard - real data, real actions, every call going
@@ -36,7 +37,7 @@ export class AdminDashboardComponent {
 
   protected readonly formatIndianCurrency = formatIndianCurrency;
 
-  protected readonly tabs: Tab[] = ['organizations', 'users', 'jobs', 'payments', 'usage', 'analytics', 'ai'];
+  protected readonly tabs: Tab[] = ['organizations', 'users', 'jobs', 'payments', 'usage', 'analytics', 'ai', 'audit'];
   readonly activeTab = signal<Tab>('organizations');
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
@@ -53,6 +54,7 @@ export class AdminDashboardComponent {
   readonly aiStats = signal<AiProviderStats[]>([]);
   readonly aiTesting = signal(false);
   readonly aiTestResult = signal<AiConnectionTestResult | null>(null);
+  readonly auditLog = signal<AdminAuditLogEntry[]>([]);
 
   constructor() {
     this.loadActiveTab();
@@ -128,6 +130,15 @@ export class AdminDashboardComponent {
         this.adminService.getAiStats(30).subscribe({
           next: (stats) => {
             this.aiStats.set(stats);
+            this.loading.set(false);
+          },
+          error: () => this.onLoadError(),
+        });
+        break;
+      case 'audit':
+        this.adminService.listAuditLog(1, 100).subscribe({
+          next: (page) => {
+            this.auditLog.set(page.items);
             this.loading.set(false);
           },
           error: () => this.onLoadError(),

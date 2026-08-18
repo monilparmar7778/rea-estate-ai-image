@@ -24,6 +24,7 @@ PostgreSQL via EF Core Code-First migrations
 | `Plans` | A configurable subscription tier (Phase 17) - seeded with 4 rows (Free/Starter/Professional/Agency), not final prices | `Slug` (unique), `Name`, `PriceRupeesPerMonth`, `CreditsPerMonth`, `MaxProperties` (`-1` = unlimited), `IsActive`, `DisplayOrder` - see BILLING.md |
 | `Subscriptions` | One organization's current plan (Phase 17) - exactly one row per org | `OrganizationId` (unique), `PlanId` (FK, `Restrict` delete), `Status` (Active/Cancelled/Expired), `StartedAt`, `CurrentPeriodEnd`, `CancelledAt` - see BILLING.md |
 | `AnalyticsEvents` | Insert-only trackable event (Phase 21) - PropertyView/Download/Share, never read back individually, only aggregated | `OrganizationId` (indexed with `EventType`+`CreatedAt`, and again alone with `EventType`+`CreatedAt` for admin's global queries), `PropertyId` (indexed, no FK - same "survive the property's deletion" reasoning as `AiGenerations`), `EventType`, `CreatedAt` - see ANALYTICS.md |
+| `AuditLogs` | Insert-only, real, attributed record of every mutating admin action (Phase 26) - who/what/on what/when | `ActorUserId` (indexed, no FK - same denormalized reasoning as `AiGenerations`), `ActorEmail`, `Action`, `TargetType`+`TargetId` (indexed together), `Detail`, `CreatedAt` (indexed) - see SECURITY.md |
 
 All primary keys are `uuid` (GUID), generated client-side
 (`Guid.NewGuid()` in `BaseEntity`). `AuditableEntity` adds `CreatedAt` /
@@ -124,12 +125,15 @@ queries - not just asserted safe by inspection.
 
 ## Planned tables (not yet migrated)
 
-`Invoice`, `AuditLog` — per the product spec, every business table
-carries an `OrganizationId` foreign key with an index, to enforce and
-make cheap the multi-tenant isolation queries. (`CreditAccount`/
-`CreditTransaction`/`Payment`/`Plan`/`Subscription` were on this list too
-— Phases 14/16/17 migrated them, see the table above and
-[BILLING.md](BILLING.md).)
+`Invoice` — per the product spec, every business table carries an
+`OrganizationId` foreign key with an index, to enforce and make cheap the
+multi-tenant isolation queries. (`CreditAccount`/`CreditTransaction`/
+`Payment`/`Plan`/`Subscription` were on this list too — Phases 14/16/17
+migrated them, see the table above and [BILLING.md](BILLING.md);
+`AuditLog` was too — Phase 26 migrated it, see the table above and
+[SECURITY.md](SECURITY.md). It deliberately has no `OrganizationId`
+column — an admin action isn't scoped to one organization the way every
+other business table's rows are.)
 
 ## Running migrations
 

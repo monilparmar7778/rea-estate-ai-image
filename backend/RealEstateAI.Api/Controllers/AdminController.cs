@@ -130,6 +130,14 @@ public class AdminController : ControllerBase
         return Ok(overview);
     }
 
+    /// <summary>Phase 26: every mutating admin action's real audit trail. See docs/SECURITY.md.</summary>
+    [HttpGet("audit-log")]
+    public async Task<IActionResult> ListAuditLog([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
+    {
+        var result = await _adminService.ListAuditLogAsync(page, pageSize, ct);
+        return Ok(result);
+    }
+
     /// <summary>Phase 22: which AI provider is actually active + whether Gemini is independently configured. See docs/AI.md.</summary>
     [HttpGet("ai/status")]
     public IActionResult GetAiStatus()
