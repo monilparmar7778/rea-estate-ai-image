@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Features.Auth;
 using Xunit;
 
@@ -8,10 +10,12 @@ namespace RealEstateAI.Tests.Integration;
 
 public class AuthControllerTests : IClassFixture<CustomWebApplicationFactory>
 {
+    private readonly CustomWebApplicationFactory _factory;
     private readonly HttpClient _client;
 
     public AuthControllerTests(CustomWebApplicationFactory factory)
     {
+        _factory = factory;
         _client = factory.CreateClient();
     }
 
@@ -34,6 +38,28 @@ public class AuthControllerTests : IClassFixture<CustomWebApplicationFactory>
         body!.AccessToken.Should().NotBeNullOrWhiteSpace();
         body.RefreshToken.Should().NotBeNullOrWhiteSpace();
         body.User.Organizations.Should().ContainSingle(o => o.Role == "AgencyOwner");
+    }
+
+    [Fact]
+    public async Task Register_NeverStoresTheRawRefreshTokenAtRest()
+    {
+        // Phase 38 (Security Audit): a refresh token is a long-lived
+        // bearer credential (weeks, by default) - a database compromise
+        // alone must never be enough to mint new access tokens for every
+        // user, the same reasoning passwords are hashed for. Proves the
+        // real stored value is a SHA-256 digest, not the plaintext token
+        // the client actually received.
+        var response = await _client.PostAsJsonAsync("/api/auth/register", NewRegisterRequest());
+        var auth = await response.Content.ReadFromJsonAsync<AuthResponse>();
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+        var tokenService = scope.ServiceProvider.GetRequiredService<IJwtTokenService>();
+
+        var stored = db.RefreshTokens.Single(rt => rt.UserId == auth!.User.Id);
+
+        stored.Token.Should().NotBe(auth!.RefreshToken);
+        stored.Token.Should().Be(tokenService.HashRefreshToken(auth.RefreshToken));
     }
 
     [Fact]

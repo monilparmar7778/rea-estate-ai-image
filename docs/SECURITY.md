@@ -11,6 +11,12 @@
   `ReplacedByToken`), so a stolen-but-unused refresh token becomes
   worthless the moment the legitimate client (or the attacker) uses it
   first — the other party's subsequent attempt is rejected.
+- **Refresh tokens are hashed at rest** (Phase 38 - `IJwtTokenService.
+  HashRefreshToken`, SHA-256): the `RefreshTokens.Token` column stores a
+  digest, never the plaintext bearer value the client holds - the same
+  reasoning passwords are hashed for, since a refresh token is a
+  long-lived (weeks, by default) credential and a database compromise
+  alone must never be enough to mint new access tokens for every user.
 - **No secrets committed:** `appsettings.Development.json` holds a
   clearly-labeled dev-only JWT secret and a local-only DB password; anything
   resembling a production secret must come from environment variables /
@@ -50,6 +56,9 @@ real database:
 - `/auth/me` requires a valid bearer token (401 without one).
 - A used refresh token cannot be replayed (401 on second use).
 - Logout revokes the refresh token (401 on refresh after logout).
+- `Register_NeverStoresTheRawRefreshTokenAtRest` reads the actual database
+  row after registration and asserts the stored value is the token's
+  SHA-256 digest, never the plaintext the client received.
 
 `RealEstateAI.Tests/Integration/PropertiesControllerTests.cs` includes the
 critical multi-tenancy test named in the product spec:
@@ -131,9 +140,61 @@ are now real:
   endpoint is confirmed admin-only (401/403) like the rest of Phase 20's
   surface.
 
+## Phase 38 security audit
+
+A hostile review of the whole application, area by area - each item
+below was actually checked against the real code, not assumed, and this
+section reports what was actually found, not a blanket "secure":
+
+- **Refresh token storage** - real finding, fixed above: tokens were
+  stored in plaintext (`RefreshTokens.Token`), now a SHA-256 digest.
+- **SQL injection** - no raw SQL anywhere in the codebase (`grep` for
+  `FromSqlRaw`/`ExecuteSqlRaw`/etc. across the whole backend returns
+  nothing) - every query goes through EF Core's parameterized LINQ
+  translation.
+- **XSS via the two real server-rendered HTML/XML surfaces** -
+  `SocialPreviewController` (Phase 29) and `SeoService`'s sitemap (Phase
+  27) both HTML/XML-encode every dynamic value (`WebUtility.HtmlEncode`,
+  `SecurityElement.Escape`) before writing it into a raw string -
+  verified by reading both, not assumed. The one other place the app
+  builds raw markup client-side, `PropertyLandingComponent`'s JSON-LD
+  block (Phase 27), uses `script.textContent = JSON.stringify(data)` -
+  never `innerHTML` - which Angular/the DOM never parses as HTML.
+- **IDOR / organization isolation** - re-verified the pattern is
+  universal: `grep` across every controller for a `Guid organizationId`
+  bound directly from a route/query parameter (the actual vulnerability
+  shape) returns nothing - every controller derives it from
+  `ICurrentUserService` (the validated JWT) via a shared
+  `TryGetOrganizationId` helper, never from client input. Cross-org
+  regression tests already exist for every resource type (properties,
+  jobs, images, credits, subscriptions, billing, analytics, public
+  properties) - see each controller's own test file.
+- **CORS** - `WithOrigins` (an explicit configured list) +
+  `AllowCredentials()`, never a wildcard origin.
+- **CSP** - `default-src 'none'; frame-ancestors 'none'` unconditionally
+  (`SecurityHeadersMiddleware`, Phase 26) - the strictest possible
+  policy, correct here since the Api serves JSON plus two narrow,
+  fully-encoded HTML/XML endpoints with no scripts/styles/images of
+  their own to allow-list.
+- **Payment webhook idempotency** - `BillingServiceBase` checks
+  `payment.Status == PaymentStatus.Paid` before crediting, in both
+  `VerifyPaymentAsync` and the webhook handler - a replayed/duplicate
+  webhook for an already-paid order is a no-op, never a double credit.
+- **Committed secrets** - `git log --all --diff-filter=A` for `.env`/
+  `.env.local`/`.env.production` and a pattern scan for AWS access keys,
+  PEM private key headers, and live Razorpay key prefixes across every
+  tracked file both come back clean.
+
 ## Planned / not yet implemented
 
 - No malware/virus scanning on file uploads - see
   [STORAGE.md](STORAGE.md)'s "File/Media Security" section for what real
   mitigations *are* in place and why this specific gap is honestly
   documented rather than silently thin.
+- No "forgot password" / password-reset flow (found while auditing
+  `AuthController` for Phase 38 - genuinely absent, not merely
+  undocumented). A locked-out user currently has no self-service
+  recovery path at all; the real, correct implementation needs a
+  transactional email provider this project doesn't yet integrate with,
+  so it's recorded here as an honest gap rather than a half-built,
+  unverified flow.

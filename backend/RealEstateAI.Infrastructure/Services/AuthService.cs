@@ -102,9 +102,14 @@ public class AuthService : IAuthService
 
     public async Task<Result<AuthResponse>> RefreshAsync(string refreshToken, CancellationToken ct = default)
     {
+        // Phase 38 (Security Audit): refresh tokens are stored as a
+        // SHA-256 digest, never in plaintext (see IJwtTokenService.
+        // HashRefreshToken) - hash the incoming value the same way before
+        // looking it up, since that's the only form ever persisted.
+        var incomingHash = _tokenService.HashRefreshToken(refreshToken);
         var existing = await _db.RefreshTokens
             .Include(rt => rt.User)
-            .FirstOrDefaultAsync(rt => rt.Token == refreshToken, ct);
+            .FirstOrDefaultAsync(rt => rt.Token == incomingHash, ct);
 
         if (existing is null || !existing.IsActive || !existing.User.IsActive)
         {
@@ -120,7 +125,10 @@ public class AuthService : IAuthService
         existing.RevokedAt = DateTime.UtcNow;
 
         var response = await BuildAuthResponseAsync(existing.User, ct);
-        existing.ReplacedByToken = response.RefreshToken;
+        // An audit trail of which token replaced this one - hashed too,
+        // for the same reason the row's own Token column is: it's a real,
+        // live-at-the-time refresh token value, not an opaque id.
+        existing.ReplacedByToken = _tokenService.HashRefreshToken(response.RefreshToken);
         await _db.SaveChangesAsync(ct);
 
         return Result<AuthResponse>.Success(response);
@@ -128,7 +136,8 @@ public class AuthService : IAuthService
 
     public async Task<Result<bool>> LogoutAsync(string refreshToken, CancellationToken ct = default)
     {
-        var existing = await _db.RefreshTokens.FirstOrDefaultAsync(rt => rt.Token == refreshToken, ct);
+        var incomingHash = _tokenService.HashRefreshToken(refreshToken);
+        var existing = await _db.RefreshTokens.FirstOrDefaultAsync(rt => rt.Token == incomingHash, ct);
         if (existing is not null && existing.RevokedAt is null)
         {
             existing.RevokedAt = DateTime.UtcNow;
@@ -170,11 +179,14 @@ public class AuthService : IAuthService
             memberships.Select(m => (m.OrganizationId, m.Role.ToString())),
             user.IsPlatformAdmin);
 
+        // The raw value is returned to the caller below (and goes out over
+        // the wire to the client) exactly once; only its hash is ever
+        // persisted - see IJwtTokenService.HashRefreshToken.
         var refreshTokenValue = _tokenService.GenerateRefreshToken();
         _db.RefreshTokens.Add(new RefreshToken
         {
             UserId = user.Id,
-            Token = refreshTokenValue,
+            Token = _tokenService.HashRefreshToken(refreshTokenValue),
             ExpiresAt = DateTime.UtcNow.Add(_tokenService.RefreshTokenLifetime),
         });
         await _db.SaveChangesAsync(ct);
