@@ -14,6 +14,7 @@ using RealEstateAI.Application.Features.Credits;
 using RealEstateAI.Application.Features.MarketingJobs;
 using RealEstateAI.Application.Features.Properties;
 using RealEstateAI.Application.Features.PublicProperties;
+using RealEstateAI.Application.Features.Seo;
 using RealEstateAI.Application.Features.Subscriptions;
 using RealEstateAI.Infrastructure.Ai;
 using RealEstateAI.Infrastructure.Billing;
@@ -55,6 +56,8 @@ public static class DependencyInjection
         services.AddScoped<IAnalyticsEventRecorder, AnalyticsEventRecorder>();
         services.AddScoped<IPropertyService, PropertyService>();
         services.AddScoped<IPublicPropertyService, PublicPropertyService>();
+        services.Configure<SeoSettings>(configuration.GetSection("Seo"));
+        services.AddScoped<ISeoService, SeoService>();
         services.AddScoped<IPropertyImageService, PropertyImageService>();
         services.AddScoped<IPropertyMarketingContentService, PropertyMarketingContentService>();
 

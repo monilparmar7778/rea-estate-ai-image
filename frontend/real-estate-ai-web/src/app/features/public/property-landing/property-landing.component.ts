@@ -1,5 +1,6 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
+import { DOCUMENT } from '@angular/common';
 import { Meta, Title } from '@angular/platform-browser';
 import { PublicPropertyService } from '../../../core/services/public-property.service';
 import { PublicProperty } from '../../../core/models/public-property.models';
@@ -8,15 +9,31 @@ import { formatFurnishing, formatPropertyType, formatTransactionType } from '../
 import { LanguageService } from '../../../core/services/language.service';
 import { LanguageSelectorComponent } from '../../../shared/language-selector/language-selector.component';
 
+/** schema.org's Accommodation subtypes, closest real match per PropertyType - see applyStructuredData. */
+const SCHEMA_ACCOMMODATION_TYPE: Record<string, string> = {
+  Apartment: 'Apartment',
+  Villa: 'House',
+  IndependentHouse: 'SingleFamilyResidence',
+  Plot: 'Place',
+  Land: 'Place',
+  Commercial: 'Place',
+  Office: 'Place',
+  Shop: 'Place',
+  Warehouse: 'Place',
+  Other: 'Accommodation',
+};
+
 /**
  * Phase 18's public /property/{slug} landing page - reachable by anyone,
  * no auth, no app shell (no app-header - this is a standalone page, not
- * part of the authenticated product). SEO baseline: sets a real per-page
- * <title> and meta description via Angular's Title/Meta services once the
- * listing loads - full server-side rendering/prerendering isn't
- * implemented (this is a client-rendered SPA route), a known, documented
- * limitation rather than a claim of full SEO support - see
- * docs/PUBLIC_PAGES.md.
+ * part of the authenticated product). SEO baseline: a real per-page
+ * <title> and meta description (Angular's Title/Meta services), a
+ * canonical <link>, and real schema.org RealEstateListing JSON-LD
+ * structured data (Phase 27) - all built once the listing loads, from
+ * the same real data the page itself renders, never placeholder values.
+ * Full server-side rendering/prerendering isn't implemented (this is a
+ * client-rendered SPA route), a known, documented limitation rather than
+ * a claim of full SEO support - see docs/PUBLIC_PAGES.md.
  */
 @Component({
   selector: 'app-property-landing',
@@ -24,12 +41,16 @@ import { LanguageSelectorComponent } from '../../../shared/language-selector/lan
   imports: [LanguageSelectorComponent],
   templateUrl: './property-landing.component.html',
 })
-export class PropertyLandingComponent {
+export class PropertyLandingComponent implements OnDestroy {
   private readonly publicPropertyService = inject(PublicPropertyService);
   private readonly route = inject(ActivatedRoute);
   private readonly title = inject(Title);
   private readonly meta = inject(Meta);
+  private readonly document = inject(DOCUMENT);
   protected readonly lang = inject(LanguageService);
+
+  private structuredDataScript: HTMLScriptElement | null = null;
+  private canonicalLink: HTMLLinkElement | null = null;
 
   readonly property = signal<PublicProperty | null>(null);
   readonly loading = signal(true);
@@ -90,6 +111,76 @@ export class PropertyLandingComponent {
       name: 'description',
       content: (property.description ?? `${bhkPart}${formatPropertyType(property.propertyType)} for ${formatTransactionType(property.transactionType).toLowerCase()} in ${property.locality}, ${property.city}.`).slice(0, 160),
     });
+    this.applyCanonicalLink();
+    this.applyStructuredData(property);
+  }
+
+  /** One canonical URL per listing, query-string/hash stripped - the real address a search engine should index this page under. */
+  private applyCanonicalLink() {
+    const href = this.document.location.href.split('?')[0].split('#')[0];
+    let link = this.document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!link) {
+      link = this.document.createElement('link');
+      link.setAttribute('rel', 'canonical');
+      this.document.head.appendChild(link);
+    }
+    link.setAttribute('href', href);
+    this.canonicalLink = link;
+  }
+
+  /**
+   * Real schema.org RealEstateListing JSON-LD, built entirely from the
+   * same PublicProperty data the page itself renders - never a
+   * placeholder/example payload. Angular has no first-class API for
+   * arbitrary <script type="application/ld+json"> tags (unlike Meta for
+   * <meta> tags), so this uses DOCUMENT injection directly - the standard
+   * approach for this exact case.
+   */
+  private applyStructuredData(property: PublicProperty) {
+    const accommodationType = SCHEMA_ACCOMMODATION_TYPE[property.propertyType] ?? 'Accommodation';
+
+    const data: Record<string, unknown> = {
+      '@context': 'https://schema.org',
+      '@type': 'RealEstateListing',
+      name: property.title,
+      url: this.document.location.href,
+      image: property.images.map((i) => i.url),
+      ...(property.description ? { description: property.description } : {}),
+      about: {
+        '@type': accommodationType,
+        name: property.title,
+        ...(property.bhk ? { numberOfRooms: property.bhk } : {}),
+        floorSize: { '@type': 'QuantitativeValue', value: property.area, unitCode: property.areaUnit === 'SqFt' ? 'FTK' : 'YDK' },
+        address: {
+          '@type': 'PostalAddress',
+          addressLocality: property.locality,
+          addressRegion: property.city,
+          addressCountry: 'IN',
+        },
+      },
+      offers: {
+        '@type': 'Offer',
+        price: property.price,
+        priceCurrency: 'INR',
+        availability: 'https://schema.org/InStock',
+        url: this.document.location.href,
+      },
+    };
+
+    let script = this.document.querySelector<HTMLScriptElement>('script[data-seo="property-structured-data"]');
+    if (!script) {
+      script = this.document.createElement('script');
+      script.type = 'application/ld+json';
+      script.setAttribute('data-seo', 'property-structured-data');
+      this.document.head.appendChild(script);
+    }
+    script.textContent = JSON.stringify(data);
+    this.structuredDataScript = script;
+  }
+
+  ngOnDestroy() {
+    this.structuredDataScript?.remove();
+    this.canonicalLink?.remove();
   }
 
   selectImage(index: number) {

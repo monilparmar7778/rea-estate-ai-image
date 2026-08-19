@@ -16,7 +16,11 @@ aligned with it; nothing here has been provisioned or tested yet.
   Hangfire.
 - **Reverse proxy / TLS:** Nginx in front of the Api and Web containers
   (see `infrastructure/docker/nginx.conf` for the static-file/SPA-routing
-  half; the Api-facing proxy config is not yet written).
+  half, plus Phase 27's `/sitemap.xml` and `/robots.txt` proxy blocks -
+  the only two paths currently proxied through to the Api; the rest of
+  the Api-facing proxy config is not yet written). Those two blocks
+  proxy to a placeholder `api:8080` upstream, not yet backed by an actual
+  docker-compose service definition - see "Not yet done" below.
 
 ## System dependencies
 

@@ -114,4 +114,35 @@ describe('PropertyLandingComponent', () => {
     const html = (fixture.nativeElement as HTMLElement).innerHTML;
     expect(html).not.toContain('organizationId');
   });
+
+  it('sets a real canonical link and schema.org JSON-LD structured data built from the actual listing (Phase 27)', () => {
+    const { fixture, httpMock } = createFixture('3-bhk-apartment-ahmedabad');
+    fixture.detectChanges();
+    httpMock.expectOne('/api/public/properties/3-bhk-apartment-ahmedabad').flush(SAMPLE);
+    fixture.detectChanges();
+
+    // The canonical href and the JSON-LD's own "url" fields are built from
+    // document.location.href, which under Karma is always the fixed test
+    // runner page (not a real navigated /property/{slug} URL) - so this
+    // only asserts the link/script exist and carry a real, non-empty
+    // absolute URL, not that it happens to match the route (a real browser
+    // navigating to this page would have the actual URL there instead).
+    const canonical = document.querySelector('link[rel="canonical"]');
+    expect(canonical).not.toBeNull();
+    expect(canonical!.getAttribute('href')).toMatch(/^https?:\/\//);
+
+    const script = document.querySelector('script[data-seo="property-structured-data"]');
+    expect(script).not.toBeNull();
+    const data = JSON.parse(script!.textContent!);
+    expect(data['@context']).toBe('https://schema.org');
+    expect(data['@type']).toBe('RealEstateListing');
+    expect(data.name).toBe(SAMPLE.title);
+    expect(data.offers.price).toBe(SAMPLE.price);
+    expect(data.offers.priceCurrency).toBe('INR');
+    expect(data.about.address.addressLocality).toBe(SAMPLE.locality);
+
+    fixture.destroy();
+    expect(document.querySelector('link[rel="canonical"]')).toBeNull();
+    expect(document.querySelector('script[data-seo="property-structured-data"]')).toBeNull();
+  });
 });

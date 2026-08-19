@@ -245,6 +245,15 @@ section above).
 |---|---|---|
 | GET | `/analytics/overview?granularity=Daily\|Weekly\|Monthly` | The caller's organization's real totals + per-metric time series (properties created, marketing kits generated, assets generated, downloads, public page views, shares, credits consumed, revenue, active users). Defaults to `Daily`. |
 
+### SEO (root-level, no `/api` prefix)
+
+Phase 27. Real, dynamically-generated - see [PUBLIC_PAGES.md](PUBLIC_PAGES.md).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/sitemap.xml` | Every currently-published property's real public `/property/{slug}` URL, with `<lastmod>`. Never a static stub. |
+| GET | `/robots.txt` | Allows `/property/*` (and `/login`/`/register`); disallows the authenticated app shell; points at the real sitemap. |
+
 ### System
 
 | Method | Path | Description |

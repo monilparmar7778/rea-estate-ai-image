@@ -58,14 +58,33 @@ RERA), and a Share button reusing the same real-Web-Share-API-with-
 clipboard-fallback pattern the Marketing Kit page (Phase 13) already
 established - never claims a share happened when it only copied a link.
 
-**SEO note (an honest baseline, not a claim of full SEO):** the page sets
-a real per-listing `<title>` and meta description once the listing loads,
-via Angular's `Title`/`Meta` services. This is a client-rendered Angular
-SPA route - there's no server-side rendering or prerendering in this
-codebase, so a crawler that doesn't execute JavaScript won't see these
-tags on the initial response. Full SSR/prerendering is a real, separate
-piece of work, not attempted here - documented as a known limitation
-rather than silently glossed over.
+**SEO (Phase 27 - an honest baseline, not a claim of full SEO):** the
+page sets a real per-listing `<title>`, meta description, canonical
+`<link>`, and schema.org `RealEstateListing` JSON-LD structured data
+(price, address, floor size, image URLs - all built from the same real
+`PublicProperty` data the page itself renders, never a placeholder
+payload) once the listing loads, via Angular's `Title`/`Meta` services
+plus direct `DOCUMENT` injection for the canonical link and JSON-LD
+(Angular has no first-class API for either). Beyond the page itself:
+`GET /sitemap.xml` and `GET /robots.txt` (backend, `SeoController`) are
+real and dynamically generated - the sitemap lists every currently-
+published property's actual public URL (never a static stub, and an
+unpublished property is correctly absent), and robots.txt points
+crawlers at `/property/*` while steering them away from the
+authenticated app shell, which would just redirect an anonymous crawler
+to `/login` anyway. See [API.md](API.md) for the routes themselves and
+`infrastructure/docker/nginx.conf` for how they reach the frontend's
+actual domain (the frontend is a static SPA with no server component of
+its own to generate these).
+
+This remains a client-rendered Angular SPA route, though - there's no
+server-side rendering or prerendering in this codebase, so a crawler
+that doesn't execute JavaScript won't see the `<title>`/meta/canonical/
+JSON-LD tags on the initial HTML response (it *will* still discover the
+page via the real sitemap/internal links, and a crawler that does
+execute JS, like Googlebot, sees everything). Full SSR/prerendering is a
+real, separate piece of work, not attempted here - documented as a known
+limitation rather than silently glossed over.
 
 **A real Angular 19 compiler quirk found while building this page:**
 `PropertyLandingComponent`'s template is large enough that the compiler
