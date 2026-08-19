@@ -1,9 +1,14 @@
 version: "3.9"
 
-# Local development services. The Api/Web apps themselves are run directly
-# with `dotnet run` / `ng serve` during development (see docs/DEVELOPMENT.md)
-# for fast iteration; Dockerfiles for containerized builds live under
-# infrastructure/docker/ for deployment.
+# Phase 33 ("Docker Production Setup"). The Api/Web apps themselves are
+# still run directly with `dotnet run` / `ng serve` during day-to-day
+# development (see docs/DEVELOPMENT.md) for fast iteration - this compose
+# file's `api`/`web` services are the real, containerized production
+# shape, built from infrastructure/docker/api.Dockerfile and web.Dockerfile.
+# Copy .env.example to .env and fill in real values before running
+# `docker compose up --build`; every value below has a safe local-dev
+# default so the stack still comes up without one, matching this app's
+# "works with zero external credentials" rule (see docs/AI.md, docs/BILLING.md).
 services:
   postgres:
     image: postgres:16-alpine
@@ -23,20 +28,81 @@ services:
       timeout: 5s
       retries: 10
 
-  redis:
-    image: redis:7-alpine
-    container_name: realestateai-redis
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/api.Dockerfile
+    container_name: realestateai-api
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Composed from the same Postgres vars the postgres service above
+      # already uses, rather than a second, separately-maintained
+      # connection string - "postgres" is this compose network's real,
+      # internal DNS name for that service.
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-realestateai_dev};Username=${POSTGRES_USER:-realestateai};Password=${POSTGRES_PASSWORD:-change-me}"
+      ASPNETCORE_ENVIRONMENT: Production
+      Jwt__Secret: ${JWT_SECRET:-dev-only-do-not-use-in-real-production-32chars+}
+      Jwt__Issuer: ${JWT_ISSUER:-RealEstateAI}
+      Jwt__Audience: ${JWT_AUDIENCE:-RealEstateAI}
+      Jwt__AccessTokenMinutes: ${JWT_ACCESS_TOKEN_MINUTES:-15}
+      Jwt__RefreshTokenDays: ${JWT_REFRESH_TOKEN_DAYS:-30}
+      Storage__Provider: ${STORAGE_PROVIDER:-Local}
+      Storage__LocalBasePath: ${STORAGE_LOCAL_BASE_PATH:-storage}
+      Storage__PublicBaseUrl: ${STORAGE_PUBLIC_BASE_URL:-http://localhost:5299}
+      Storage__MaxFileSizeBytes: ${STORAGE_MAX_FILE_SIZE_BYTES:-10485760}
+      Storage__MaxImagesPerProperty: ${STORAGE_MAX_IMAGES_PER_PROPERTY:-30}
+      Storage__S3Bucket: ${AWS_S3_BUCKET:-}
+      Storage__S3Region: ${AWS_S3_REGION:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      Ai__Provider: ${AI_PROVIDER:-Mock}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      # Index-based array binding (ASP.NET Core config convention) - one
+      # origin today, matching .env.example's single-value CORS_ALLOWED_ORIGINS.
+      Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGINS:-http://localhost:4200}
+      # Phase 20: comma-separated allowlist, empty by default (no platform
+      # admin) - never guess/hardcode a value here.
+      PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-}
+      # Phase 26 - see docs/SECURITY.md for what these actually protect.
+      RateLimiting__GlobalPermitLimit: ${RATE_LIMIT_GLOBAL_PERMIT:-300}
+      RateLimiting__GlobalWindowSeconds: ${RATE_LIMIT_GLOBAL_WINDOW_SECONDS:-60}
+      RateLimiting__AuthPermitLimit: ${RATE_LIMIT_AUTH_PERMIT:-20}
+      RateLimiting__AuthWindowSeconds: ${RATE_LIMIT_AUTH_WINDOW_SECONDS:-60}
+      # Phase 27/29 - the frontend's real public origin, for the sitemap
+      # and the social-preview snapshot's canonical/og:url links.
+      Seo__FrontendBaseUrl: ${SEO_FRONTEND_BASE_URL:-http://localhost:4200}
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "${API_PORT:-5299}:8080"
     volumes:
-      - redis-data:/data
+      # Local-provider uploads survive a container recreate. Irrelevant
+      # once Storage__Provider=S3 in a real deployment (see docs/STORAGE.md),
+      # but harmless to keep mounted either way.
+      - api-storage:/app/storage
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 10s
       timeout: 5s
-      retries: 10
+      retries: 5
+      start_period: 15s
+
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+    container_name: realestateai-web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-80}:80"
 
 volumes:
   postgres-data:
-  redis-data:
+  api-storage:

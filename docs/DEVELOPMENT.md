@@ -5,7 +5,6 @@
 - .NET 8 SDK
 - Node.js 20+ / npm 10+
 - PostgreSQL 14+
-- Redis
 - `ffmpeg` on `PATH` (`apt-get install ffmpeg` on Debian/Ubuntu) - required
   for the Reel Video Generator (Phase 12); see [AI.md](AI.md)'s "Reel Video
   Generator". Without it, reel generation fails per-asset with a sanitized
@@ -24,15 +23,17 @@ project, the setup here:
 - Uses the **native** Postgres 14 service, with a **dedicated role and
   two databases** created just for this project (`realestateai_dev`,
   `realestateai_test`) — isolated from anything else on the box.
-- Installed `redis-server` as a native systemd service the same way.
 - Ships `docker-compose.yml` and `infrastructure/docker/*.Dockerfile` for
   environments where Docker *is* available/preferred (a clean dev laptop,
   CI, or a dedicated production host) — `infrastructure/scripts/start-dev.sh`
   auto-detects which mode applies and does the right thing either way.
 
-If you're on a clean machine with Docker, `docker compose up -d` for
-Postgres/Redis works as normal; the rest of this doc is identical either
-way.
+If you're on a clean machine with Docker, `docker compose up -d postgres`
+works as normal; the rest of this doc is identical either way. (An earlier
+version of this project also ran Redis as a native service here, for a
+planned Hangfire job queue that was never actually wired up - removed for
+real in Phase 33 once confirmed genuinely unused; see docs/DEPLOYMENT.md's
+"no Redis/Hangfire" note.)
 
 ## First-time setup
 

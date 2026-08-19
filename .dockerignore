@@ -1,0 +1,32 @@
+# Phase 33 ("Docker Production Setup"). Both api.Dockerfile and
+# web.Dockerfile build with context: . (the repo root, see
+# docker-compose.yml) - without this file, every build ships the whole
+# repo (including node_modules, .git, and every project's own bin/obj)
+# into the Docker daemon before even starting, which is genuinely slow
+# and bloats build cache for no benefit (both Dockerfiles COPY only the
+# specific paths they need anyway).
+
+.git
+.github
+
+# .NET build output - api.Dockerfile does its own restore/build inside
+# the image; a host-built bin/obj would only be stale, wrong-platform
+# noise, never actually used.
+backend/**/bin
+backend/**/obj
+
+# Node/Angular build output and deps - web.Dockerfile runs its own
+# `npm ci` and `npm run build` inside the image for the same reason.
+frontend/real-estate-ai-web/node_modules
+frontend/real-estate-ai-web/dist
+frontend/real-estate-ai-web/.angular
+
+# Playwright (Phase 32) - never needed inside either production image.
+frontend/real-estate-ai-web/e2e
+frontend/real-estate-ai-web/playwright-report
+frontend/real-estate-ai-web/test-results
+
+# Local dev artifacts
+backend/RealEstateAI.Api/storage
+*.log
+.env

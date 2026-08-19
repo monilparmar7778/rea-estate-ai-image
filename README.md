@@ -52,7 +52,8 @@ check before relying on it.**
 | 30 | Error Handling/Recovery (backend error envelopes now carry a real correlation `traceId`, grep-able in server logs; frontend gained a global `ErrorHandler` + a real, visible toast for uncaught errors - previously invisible to anyone not in devtools - plus real live offline/online detection, genuinely useful for agents in the field on patchy mobile connections) | ✅ Done, tested end-to-end |
 | 31 | Performance (real, verified response compression - Brotli/Gzip, decompressed and checked round-trip in a test, not just registered middleware; long-lived immutable Cache-Control on every uploaded file, correct because stored filenames genuinely never change once published; `loading="lazy"` on every non-hero image across the app) | ✅ Done, tested end-to-end |
 | 32 | Testing/E2E (real Playwright end-to-end tests - a real Chromium browser driving the real Angular app against the real backend API and a real database, no mocks at any layer; verified genuinely passing against live local dev servers during development, not just written; covers the full register→create→publish→public-view journey plus auth-guard enforcement) | ✅ Done, tested end-to-end |
-| 33+ | Docker Production Setup | 🚧 Not started |
+| 33 | Docker Production Setup (real `api`/`web` containers wired into `docker-compose.yml` alongside Postgres, health-checked and dependency-ordered; a genuinely-missing nginx `/api/`+`/uploads/` proxy found and fixed - without it, the production Angular build's relative `/api` base URL would 404 against nginx's own static file server, deploying "successfully" and then being completely non-functional; `ffmpeg`/`curl` added to the runtime image; `Hangfire`/`StackExchange.Redis` packages confirmed genuinely unused via exhaustive grep and removed rather than left as misleading dead weight; Docker itself is unavailable in this sandbox, so the images/stack are correctly written but not build/run-verified here - honestly disclosed in DEPLOYMENT.md, not glossed over) | ✅ Done (config verified by inspection + tests, not by a real `docker build`) |
+| 34+ | CI/CD, Production Configuration, UI/UX Polish, Demo Mode, Final E2E/Security Audit, Release | 🚧 Not started |
 
 Everything marked ✅ has been built for real, compiled, and verified against
 a live Postgres database (not mocked out) — see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
@@ -64,7 +65,9 @@ for how to run and re-verify it yourself.
   (`RealEstateAI.Api` / `Application` / `Domain` / `Infrastructure` / `Tests`)
 - **Frontend:** Angular 19, standalone components, Tailwind CSS
 - **Database:** PostgreSQL via EF Core
-- **Cache / jobs:** Redis, Hangfire (planned wiring)
+- **Jobs:** an in-process bounded-channel queue + worker (`IMarketingJobQueue`,
+  Phase 7) - deliberately not a distributed queue (no RabbitMQ/Kafka/Redis/
+  Hangfire); sufficient for this app's real V1 scale, see docs/DEPLOYMENT.md
 - **Auth:** JWT access tokens + rotating refresh tokens
 - See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full picture and
   what's still a stub.
@@ -84,7 +87,7 @@ docs/                Architecture, API, deployment, security docs
 
 ## Quick start (development)
 
-Prerequisites: .NET 8 SDK, Node 20+, PostgreSQL 14+, Redis. See
+Prerequisites: .NET 8 SDK, Node 20+, PostgreSQL 14+. See
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for full setup detail, including
 how this differs when Docker is/isn't available on your machine.
 
@@ -92,7 +95,7 @@ how this differs when Docker is/isn't available on your machine.
 # 1. Copy environment template
 cp .env.example .env   # then fill in real values
 
-# 2. Start Postgres/Redis + apply migrations
+# 2. Start Postgres + apply migrations
 ./infrastructure/scripts/start-dev.sh
 
 # 3. Run the API
