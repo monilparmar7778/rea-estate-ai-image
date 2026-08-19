@@ -86,6 +86,44 @@ execute JS, like Googlebot, sees everything). Full SSR/prerendering is a
 real, separate piece of work, not attempted here - documented as a known
 limitation rather than silently glossed over.
 
+### Social Sharing (Phase 29)
+
+The same "no JS execution" limitation above is fatal for **social link
+previews** specifically: WhatsApp, Facebook, Twitter/X, LinkedIn, Slack,
+Telegram, and Discord all build a link's preview card by fetching its raw
+HTML and reading `<meta property="og:*">`/`<meta name="twitter:*">` tags
+directly - none of them run JavaScript first. Since the "Share" button on
+both this page and the Marketing Kit page (Phase 13) is meant to be used
+for exactly this - sharing a property to WhatsApp, this product's primary
+Indian-market channel - client-side-only Open Graph tags would be
+genuinely non-functional for the actual use case, not just a documented
+gap.
+
+The real fix: `SocialPreviewController` (`GET /property/{slug}` on the
+**backend**, not the Angular app) returns a real, minimal HTML document
+with genuine `og:title`/`og:description`/`og:image`/`og:url`/
+`twitter:*` tags built from the same live, published property data the
+real page renders - plus a `<meta http-equiv="refresh">` that instantly
+sends any human who lands there directly to the real Angular page (bots
+don't follow meta refresh, so this never intercepts a crawler's fetch).
+`infrastructure/docker/nginx.conf` routes requests to `/property/{slug}`
+based on `$http_user_agent`: known bot user agents go to this backend
+snapshot, everyone else gets the normal Angular SPA. `PropertyLandingComponent`
+still sets the equivalent tags client-side too (via `Meta`), for
+consistency and any JS-executing context that does read them - but that
+layer is explicitly *not* what makes real-world WhatsApp/Facebook/Twitter
+previews work; the backend snapshot is.
+
+Deliberately does **not** record a Phase 21 `PropertyView` analytics
+event - a social platform's crawler re-fetches a shared link repeatedly
+(to refresh its cached preview), which is real traffic but never a real
+human view; `IPublicPropertyService.GetForSocialPreviewAsync` is a
+separate method from `GetBySlugAsync` specifically so bot re-crawls can
+never inflate real view counts. Verified directly by
+`SocialPreviewTests.PropertyPreview_NeverRecordsAPropertyViewAnalyticsEvent_UnlikeTheRealPublicPageApi`
+(several preview fetches move nothing; the real public page API call
+right after still does).
+
 **A real Angular 19 compiler quirk found while building this page:**
 `PropertyLandingComponent`'s template is large enough that the compiler
 genuinely mis-resolves `@if (property(); as p)` narrowing partway

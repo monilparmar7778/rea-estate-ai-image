@@ -17,4 +17,7 @@ public interface IPublicPropertyService
 
     /// <summary>Phase 21: records a Share analytics event for the public page's own Share button. Same not-found/unpublished failure semantics as GetBySlugAsync.</summary>
     Task<Result<bool>> RecordShareAsync(string slug, CancellationToken ct = default);
+
+    /// <summary>Phase 29: identical data to GetBySlugAsync, for the bot-facing social preview snapshot - deliberately does not record a PropertyView (see the implementation's remarks for why).</summary>
+    Task<Result<PublicPropertyDto>> GetForSocialPreviewAsync(string slug, CancellationToken ct = default);
 }

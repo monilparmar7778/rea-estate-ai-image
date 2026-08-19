@@ -253,6 +253,7 @@ Phase 27. Real, dynamically-generated - see [PUBLIC_PAGES.md](PUBLIC_PAGES.md).
 |---|---|---|
 | GET | `/sitemap.xml` | Every currently-published property's real public `/property/{slug}` URL, with `<lastmod>`. Never a static stub. |
 | GET | `/robots.txt` | Allows `/property/*` (and `/login`/`/register`); disallows the authenticated app shell; points at the real sitemap. |
+| GET | `/property/{slug}` | Phase 29: a real HTML snapshot with genuine Open Graph/Twitter Card tags for social platforms' link-preview crawlers (WhatsApp, Facebook, Twitter/X, ...) - routed here by `infrastructure/docker/nginx.conf` based on user agent; a human visitor gets the Angular SPA instead. `404` for an unknown/unpublished slug. Never records a Phase 21 `PropertyView` (bot re-crawls aren't real human views). See [PUBLIC_PAGES.md](PUBLIC_PAGES.md). |
 
 ### System
 

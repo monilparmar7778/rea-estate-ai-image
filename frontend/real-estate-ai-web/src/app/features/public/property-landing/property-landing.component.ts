@@ -28,12 +28,16 @@ const SCHEMA_ACCOMMODATION_TYPE: Record<string, string> = {
  * no auth, no app shell (no app-header - this is a standalone page, not
  * part of the authenticated product). SEO baseline: a real per-page
  * <title> and meta description (Angular's Title/Meta services), a
- * canonical <link>, and real schema.org RealEstateListing JSON-LD
- * structured data (Phase 27) - all built once the listing loads, from
- * the same real data the page itself renders, never placeholder values.
- * Full server-side rendering/prerendering isn't implemented (this is a
- * client-rendered SPA route), a known, documented limitation rather than
- * a claim of full SEO support - see docs/PUBLIC_PAGES.md.
+ * canonical <link>, Open Graph/Twitter Card tags (Phase 29), and real
+ * schema.org RealEstateListing JSON-LD structured data (Phase 27) - all
+ * built once the listing loads, from the same real data the page itself
+ * renders, never placeholder values. Full server-side rendering/
+ * prerendering isn't implemented (this is a client-rendered SPA route),
+ * a known, documented limitation rather than a claim of full SEO
+ * support - see docs/PUBLIC_PAGES.md. Phase 29's Open Graph tags here are
+ * a secondary layer only - the tags social platforms' link-preview
+ * crawlers actually see come from the backend's SocialPreviewController
+ * HTML snapshot instead, since those crawlers never execute JavaScript.
  */
 @Component({
   selector: 'app-property-landing',
@@ -106,11 +110,34 @@ export class PropertyLandingComponent implements OnDestroy {
 
   private applySeoTags(property: PublicProperty) {
     const bhkPart = property.bhk ? `${property.bhk} BHK ` : '';
-    this.title.setTitle(`${bhkPart}${property.title} - ${property.locality}, ${property.city}`);
-    this.meta.updateTag({
-      name: 'description',
-      content: (property.description ?? `${bhkPart}${formatPropertyType(property.propertyType)} for ${formatTransactionType(property.transactionType).toLowerCase()} in ${property.locality}, ${property.city}.`).slice(0, 160),
-    });
+    const title = `${bhkPart}${property.title} - ${property.locality}, ${property.city}`;
+    const description = (property.description ?? `${bhkPart}${formatPropertyType(property.propertyType)} for ${formatTransactionType(property.transactionType).toLowerCase()} in ${property.locality}, ${property.city}.`).slice(0, 160);
+
+    this.title.setTitle(title);
+    this.meta.updateTag({ name: 'description', content: description });
+
+    // Phase 29 ("Social Sharing"): real Open Graph/Twitter Card tags, from
+    // the same live data the page renders. Set here for consistency and
+    // for any JS-executing context that does read them, but this is
+    // deliberately NOT what makes WhatsApp/Facebook/Twitter link previews
+    // work - those platforms' crawlers never execute JavaScript, so tags
+    // set after the Angular bundle loads are invisible to them. The real
+    // fix is the backend's SocialPreviewController + nginx's user-agent
+    // routing (see docs/PUBLIC_PAGES.md) - a genuine server-rendered HTML
+    // snapshot those crawlers actually see.
+    const coverImage = property.images.find((i) => i.isCover)?.url ?? property.images[0]?.url;
+    this.meta.updateTag({ property: 'og:type', content: 'website' });
+    this.meta.updateTag({ property: 'og:title', content: title });
+    this.meta.updateTag({ property: 'og:description', content: description });
+    this.meta.updateTag({ property: 'og:site_name', content: 'RealEstateAI' });
+    this.meta.updateTag({ property: 'og:url', content: this.document.location.href.split('?')[0].split('#')[0] });
+    if (coverImage) {
+      this.meta.updateTag({ property: 'og:image', content: coverImage });
+    }
+    this.meta.updateTag({ name: 'twitter:card', content: 'summary_large_image' });
+    this.meta.updateTag({ name: 'twitter:title', content: title });
+    this.meta.updateTag({ name: 'twitter:description', content: description });
+
     this.applyCanonicalLink();
     this.applyStructuredData(property);
   }

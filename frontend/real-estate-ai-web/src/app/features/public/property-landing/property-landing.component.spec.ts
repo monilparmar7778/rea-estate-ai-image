@@ -145,4 +145,22 @@ describe('PropertyLandingComponent', () => {
     expect(document.querySelector('link[rel="canonical"]')).toBeNull();
     expect(document.querySelector('script[data-seo="property-structured-data"]')).toBeNull();
   });
+
+  it('sets real Open Graph and Twitter Card meta tags from the actual listing, including the cover image (Phase 29)', () => {
+    const withImages = { ...SAMPLE, images: [{ url: 'https://example.test/photo-2.jpg', isCover: false }, { url: 'https://example.test/photo-1.jpg', isCover: true }] };
+    const { fixture, httpMock } = createFixture('3-bhk-apartment-ahmedabad');
+    fixture.detectChanges();
+    httpMock.expectOne('/api/public/properties/3-bhk-apartment-ahmedabad').flush(withImages);
+    fixture.detectChanges();
+
+    const getContent = (selector: string) => document.querySelector(selector)?.getAttribute('content');
+
+    expect(getContent('meta[property="og:type"]')).toBe('website');
+    expect(getContent('meta[property="og:title"]')).toContain(SAMPLE.title);
+    expect(getContent('meta[property="og:description"]')).toContain(SAMPLE.description);
+    expect(getContent('meta[property="og:site_name"]')).toBe('RealEstateAI');
+    expect(getContent('meta[property="og:image"]')).toBe('https://example.test/photo-1.jpg'); // the cover photo, not just the first one
+    expect(getContent('meta[name="twitter:card"]')).toBe('summary_large_image');
+    expect(getContent('meta[name="twitter:title"]')).toContain(SAMPLE.title);
+  });
 });
