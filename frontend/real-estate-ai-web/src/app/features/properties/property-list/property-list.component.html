@@ -39,7 +39,7 @@
         >
           <div class="h-40 bg-slate-100 flex items-center justify-center">
             @if (property.coverImageUrl) {
-              <img [src]="property.coverImageUrl" [alt]="property.title" class="w-full h-full object-cover" />
+              <img [src]="property.coverImageUrl" [alt]="property.title" loading="lazy" class="w-full h-full object-cover" />
             } @else {
               <span class="text-slate-400 text-sm">No photo yet</span>
             }

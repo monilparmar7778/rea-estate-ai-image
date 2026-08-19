@@ -106,7 +106,7 @@
                   <button type="button" (click)="download(asset, item.sequenceNumber)"
                     [disabled]="downloadingAssetId() === asset.id + ':' + item.sequenceNumber"
                     class="shrink-0 relative disabled:opacity-40" [title]="uiLang.t('marketing.download')">
-                    <img [src]="item.content" [alt]="'Slide ' + (item.sequenceNumber + 1)" class="h-32 w-32 object-cover rounded-lg border border-slate-200" />
+                    <img [src]="item.content" [alt]="'Slide ' + (item.sequenceNumber + 1)" loading="lazy" class="h-32 w-32 object-cover rounded-lg border border-slate-200" />
                   </button>
                 }
               </div>

@@ -90,7 +90,7 @@
           <div class="mt-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
             @for (image of p.images; track image.id; let i = $index) {
               <div class="relative group rounded-lg overflow-hidden border border-slate-200 aspect-square bg-slate-100">
-                <img [src]="image.thumbnailUrl ?? image.url" [alt]="p.title" class="w-full h-full object-cover" />
+                <img [src]="image.thumbnailUrl ?? image.url" [alt]="p.title" loading="lazy" class="w-full h-full object-cover" />
                 @if (image.isCover) {
                   <span class="absolute top-1.5 left-1.5 text-[10px] font-semibold bg-brand-600 text-white px-1.5 py-0.5 rounded">
                     COVER

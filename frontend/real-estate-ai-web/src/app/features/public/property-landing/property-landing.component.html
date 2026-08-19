@@ -24,7 +24,7 @@
           <div class="flex gap-2 mt-2 overflow-x-auto pb-1">
             @for (img of property()!.images; track $index) {
               <button type="button" (click)="selectImage($index)" class="shrink-0">
-                <img [src]="img.url" [alt]="''"
+                <img [src]="img.url" [alt]="''" loading="lazy"
                   [class]="$index === activeImageIndex() ? 'h-16 w-16 object-cover rounded-lg ring-2 ring-brand-600' : 'h-16 w-16 object-cover rounded-lg opacity-70'" />
               </button>
             }

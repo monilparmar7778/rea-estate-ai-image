@@ -50,7 +50,8 @@ check before relying on it.**
 | 28 | Mobile UX (found and fixed a real, hard failure - the header's entire nav was `hidden sm:flex` with no mobile alternative at all, meaning a phone-width viewport had no way to navigate away from whatever page it started on; a real hamburger menu now covers it, plus a touch-target sizing fix on the Marketing Kit page's most-used action row) | ✅ Done, tested end-to-end |
 | 29 | Social Sharing (a real, working WhatsApp/Facebook/Twitter link-preview fix - since those crawlers never execute JavaScript, client-side Open Graph tags alone would be non-functional for a product whose primary share channel is WhatsApp; a backend `SocialPreviewController` HTML snapshot with genuine og:*/twitter:* tags, routed to by nginx based on user agent, is what crawlers actually see; deliberately never inflates real view analytics with bot re-crawls) | ✅ Done, tested end-to-end |
 | 30 | Error Handling/Recovery (backend error envelopes now carry a real correlation `traceId`, grep-able in server logs; frontend gained a global `ErrorHandler` + a real, visible toast for uncaught errors - previously invisible to anyone not in devtools - plus real live offline/online detection, genuinely useful for agents in the field on patchy mobile connections) | ✅ Done, tested end-to-end |
-| 31+ | Performance | 🚧 Not started |
+| 31 | Performance (real, verified response compression - Brotli/Gzip, decompressed and checked round-trip in a test, not just registered middleware; long-lived immutable Cache-Control on every uploaded file, correct because stored filenames genuinely never change once published; `loading="lazy"` on every non-hero image across the app) | ✅ Done, tested end-to-end |
+| 32+ | Testing/E2E | 🚧 Not started |
 
 Everything marked ✅ has been built for real, compiled, and verified against
 a live Postgres database (not mocked out) — see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
@@ -137,6 +138,7 @@ and only switches to Gemini when a key is configured. See
 - [ANALYTICS.md](docs/ANALYTICS.md)
 - [UX.md](docs/UX.md)
 - [ERROR_HANDLING.md](docs/ERROR_HANDLING.md)
+- [PERFORMANCE.md](docs/PERFORMANCE.md)
 
 ## License
 

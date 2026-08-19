@@ -3,6 +3,7 @@ using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using RealEstateAI.Api.Middleware;
@@ -116,6 +117,21 @@ builder.Services.AddAuthorization(options =>
 
 builder.Services.AddSignalR();
 
+// Phase 31 ("Performance"): compresses every JSON API response and
+// served static file (real bandwidth savings for this product's real
+// usage pattern - agents on Indian mobile data). Brotli preferred over
+// Gzip when the client supports it (smaller output, similar cost);
+// EnableForHttps is safe here - this API has no secret-reflected-into-
+// response pattern (the classic BREACH-attack precondition: an
+// attacker-controlled value and a secret token in the same compressed,
+// HTTPS response) anywhere in its actual responses.
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+});
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("Frontend", policy =>
@@ -190,6 +206,7 @@ else if (!app.Environment.IsEnvironment("Testing"))
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
+app.UseResponseCompression();
 
 app.UseSerilogRequestLogging();
 
@@ -210,6 +227,16 @@ if (string.Equals(storageSettings.Provider, "Local", StringComparison.OrdinalIgn
     {
         FileProvider = new PhysicalFileProvider(localBasePath),
         RequestPath = "/uploads",
+        // Phase 31 ("Performance"): every stored file's name is a
+        // server-generated GUID, never reused or overwritten in place
+        // (a re-enhanced photo gets a *new* ProcessedStorageKey - see
+        // docs/STORAGE.md) - so a given URL's bytes never change once
+        // published, making a real, aggressive, safe long-lived cache
+        // directive correct here, not just convenient.
+        OnPrepareResponse = ctx =>
+        {
+            ctx.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+        },
     });
 }
 
