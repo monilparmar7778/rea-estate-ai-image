@@ -34,9 +34,26 @@ export class AppHeaderComponent implements OnInit {
   protected readonly creditBalance = signal<number | null>(null);
   protected readonly planName = signal<string | null>(null);
 
+  /**
+   * Phase 28 ("Mobile UX"): a real fix, not a cosmetic one - the nav links
+   * (Dashboard/Properties/Analytics/Admin) were `hidden sm:flex` with no
+   * mobile alternative at all, meaning a phone-width viewport had no way
+   * to navigate away from whatever page it started on. This toggles a
+   * real collapsible menu below the header bar on small screens; desktop
+   * (`sm:` and up) keeps the existing always-visible nav unchanged.
+   */
+  protected readonly mobileMenuOpen = signal(false);
+
   ngOnInit() {
     this.refresh();
-    this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => this.refresh());
+    this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => {
+      this.refresh();
+      this.mobileMenuOpen.set(false); // a real navigation closes the menu, same as any native app's would
+    });
+  }
+
+  toggleMobileMenu() {
+    this.mobileMenuOpen.update((open) => !open);
   }
 
   private refresh() {

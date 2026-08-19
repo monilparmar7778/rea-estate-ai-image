@@ -43,9 +43,67 @@
           {{ user.firstName }} {{ user.lastName }}
         </span>
       }
-      <button (click)="logout()" class="text-sm font-medium text-slate-500 hover:text-slate-800 whitespace-nowrap">
+      <button (click)="logout()" class="hidden sm:inline text-sm font-medium text-slate-500 hover:text-slate-800 whitespace-nowrap">
         {{ lang.t('nav.signOut') }}
+      </button>
+
+      <!-- Phase 28: the only way to navigate at all on a phone-width
+           viewport, since the nav above is hidden below the sm breakpoint.
+           A real 44x44px tap target, not a decorative icon. -->
+      <button
+        type="button"
+        (click)="toggleMobileMenu()"
+        [attr.aria-expanded]="mobileMenuOpen()"
+        aria-controls="mobile-nav-panel"
+        aria-label="Toggle navigation menu"
+        class="sm:hidden flex items-center justify-center w-11 h-11 -mr-2 text-slate-600 hover:text-slate-900"
+      >
+        @if (mobileMenuOpen()) {
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        } @else {
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 6h18M3 12h18M3 18h18" />
+          </svg>
+        }
       </button>
     </div>
   </div>
+
+  @if (mobileMenuOpen()) {
+    <nav id="mobile-nav-panel" class="sm:hidden border-t border-slate-200 px-4 py-3 flex flex-col gap-1 text-sm font-medium">
+      <a routerLink="/dashboard" routerLinkActive="text-brand-700 bg-brand-50" class="rounded-lg px-3 py-2.5 text-slate-600 hover:bg-slate-50">
+        {{ lang.t('nav.dashboard') }}
+      </a>
+      <a routerLink="/properties" routerLinkActive="text-brand-700 bg-brand-50" class="rounded-lg px-3 py-2.5 text-slate-600 hover:bg-slate-50">
+        {{ lang.t('nav.properties') }}
+      </a>
+      <a routerLink="/analytics" routerLinkActive="text-brand-700 bg-brand-50" class="rounded-lg px-3 py-2.5 text-slate-600 hover:bg-slate-50">
+        {{ lang.t('nav.analytics') }}
+      </a>
+      @if (auth.currentUser()?.isPlatformAdmin) {
+        <a routerLink="/admin" routerLinkActive="text-brand-700 bg-brand-50" class="rounded-lg px-3 py-2.5 text-slate-600 hover:bg-slate-50">
+          {{ lang.t('nav.admin') }}
+        </a>
+      }
+
+      <div class="flex items-center gap-2 px-3 py-2 mt-1 border-t border-slate-100 pt-3">
+        @if (planName(); as plan) {
+          <span class="inline-flex items-center gap-1 text-xs font-medium text-brand-700 bg-brand-50 rounded-full px-3 py-1 whitespace-nowrap">
+            {{ plan }}
+          </span>
+        }
+        @if (creditBalance(); as balance) {
+          <span class="inline-flex items-center gap-1 text-xs font-medium text-slate-600 bg-slate-100 rounded-full px-3 py-1 whitespace-nowrap">
+            💳 {{ balance }}
+          </span>
+        }
+      </div>
+
+      <button (click)="logout()" class="text-left rounded-lg px-3 py-2.5 text-slate-600 hover:bg-slate-50">
+        {{ lang.t('nav.signOut') }}
+      </button>
+    </nav>
+  }
 </header>

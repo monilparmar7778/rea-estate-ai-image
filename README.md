@@ -47,7 +47,8 @@ check before relying on it.**
 | 25 | Database Optimization (fixed two real, verified N+1/over-fetching gaps - the admin organizations list, previously up to 4 extra queries per org on the page, now one query with correlated subqueries; the public property page, previously loading every org member's full User row including PasswordHash just for a phone number, now a flat projection plus one targeted query - both verified against the existing test suites and by inspecting the actual generated SQL, no schema changes) | ✅ Done, tested end-to-end |
 | 26 | Application Security Hardening (real fixed-window rate limiting - a tight 20 req/min-per-IP policy on every auth endpoint, a generous global ceiling elsewhere; unconditional security headers - X-Frame-Options, X-Content-Type-Options, CSP, Referrer-Policy, Permissions-Policy, HSTS in production; a real, attributed AuditLog for every mutating admin action, closing gaps this project's own docs had explicitly flagged as "planned, not yet implemented") | ✅ Done, tested end-to-end |
 | 27 | SEO (real, dynamically-generated `/sitemap.xml` - every currently-published property's actual URL, never a static stub - and `/robots.txt`; the public property page now sets a canonical link and real schema.org RealEstateListing JSON-LD structured data built from the same live data it renders; a client-rendered SPA without SSR remains an honestly-documented limitation, not silently glossed over) | ✅ Done, tested end-to-end |
-| 28+ | Mobile UX | 🚧 Not started |
+| 28 | Mobile UX (found and fixed a real, hard failure - the header's entire nav was `hidden sm:flex` with no mobile alternative at all, meaning a phone-width viewport had no way to navigate away from whatever page it started on; a real hamburger menu now covers it, plus a touch-target sizing fix on the Marketing Kit page's most-used action row) | ✅ Done, tested end-to-end |
+| 29+ | Social Sharing | 🚧 Not started |
 
 Everything marked ✅ has been built for real, compiled, and verified against
 a live Postgres database (not mocked out) — see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
@@ -132,6 +133,7 @@ and only switches to Gemini when a key is configured. See
 - [DOWNLOADS.md](docs/DOWNLOADS.md)
 - [ADMIN.md](docs/ADMIN.md)
 - [ANALYTICS.md](docs/ANALYTICS.md)
+- [UX.md](docs/UX.md)
 
 ## License
 

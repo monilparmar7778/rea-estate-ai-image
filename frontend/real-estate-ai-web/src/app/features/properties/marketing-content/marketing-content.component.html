@@ -141,7 +141,7 @@
                   type="button"
                   (click)="copy(asset)"
                   [disabled]="asset.status !== 'Completed'"
-                  class="text-xs font-medium text-slate-500 hover:text-slate-800 disabled:opacity-40"
+                  class="text-xs font-medium text-slate-500 hover:text-slate-800 disabled:opacity-40 py-2 -my-2"
                 >
                   {{ copiedAssetId() === asset.id ? uiLang.t('marketing.copied') : uiLang.t('marketing.copy') }}
                 </button>
@@ -150,7 +150,7 @@
                 <button
                   type="button"
                   (click)="share(asset)"
-                  class="text-xs font-medium text-slate-500 hover:text-slate-800"
+                  class="text-xs font-medium text-slate-500 hover:text-slate-800 py-2 -my-2"
                 >
                   {{ sharedAssetId() === asset.id ? uiLang.t('marketing.linkCopied') : uiLang.t('marketing.share') }}
                 </button>
@@ -159,7 +159,7 @@
                 type="button"
                 (click)="regenerate(asset)"
                 [disabled]="regeneratingAssetId() === asset.id"
-                class="text-xs font-medium text-brand-600 hover:underline disabled:opacity-40"
+                class="text-xs font-medium text-brand-600 hover:underline disabled:opacity-40 py-2 -my-2"
               >
                 {{ regeneratingAssetId() === asset.id ? uiLang.t('marketing.regenerating') : uiLang.t('marketing.regenerate') }}
               </button>
