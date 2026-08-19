@@ -231,6 +231,20 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 
+// Phase 37 ("Demo Mode"). A real, explicit CLI verb - `dotnet run -- seed-demo`
+// - never triggered automatically by any HTTP request or normal startup.
+// Reuses the exact same DI container as a real run (real DbContext, real
+// IAuthService/IPropertyService) so the seeder drives the real application
+// layer instead of duplicating its logic - see DemoDataSeeder's own doc
+// comment. Exits immediately after, without ever starting Kestrel - this is
+// deliberately a one-shot operator command, not a server mode. See
+// docs/DEMO.md for what it seeds and why it's safe to re-run.
+if (args.Contains("seed-demo"))
+{
+    await RealEstateAI.Infrastructure.Seeding.DemoDataSeeder.RunAsync(app.Services);
+    return;
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
