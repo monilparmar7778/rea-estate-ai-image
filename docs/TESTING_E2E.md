@@ -70,17 +70,31 @@ Uses the sandbox's existing system Chromium
 Karma - see `karma.conf.js`) via `launchOptions.executablePath`, rather
 than Playwright's own managed browser download - no reason to fetch a
 second Chromium when a working one is already present.
-`PLAYWRIGHT_CHROMIUM_PATH` overrides the path if it differs in another
-environment.
+`PLAYWRIGHT_CHROMIUM_PATH` overrides the path, and on a host with neither
+env var set nor `/usr/bin/chromium-browser` present (e.g. the CI runner
+below), `playwright.config.ts` falls back to Playwright's own managed
+browser instead.
 
-## Known gap (honestly scoped, not silently thin)
+## Wired into CI (Phase 34)
 
-Not wired into CI yet (`.github/workflows/ci.yml` currently runs the
-backend and frontend unit/integration suites only) - that's Phase 34's
-job ("CI/CD"), since it needs a real Postgres service container plus
-both the Api and the built Angular app running in the CI environment,
-not just `npm run e2e` on its own. Only the one critical-path journey is
-covered today, not every page/flow in the app - a real, deliberate
-starting scope given the substantial coverage the other two test layers
-already provide; expand here as genuinely valuable end-to-end scenarios
-are identified, not as a blanket "cover everything" exercise.
+`.github/workflows/ci.yml`'s `e2e` job runs this exact suite for real on
+every push/PR: a real Postgres service container, real EF Core migrations
+applied via `dotnet ef database update`, a real `dotnet run` backend and a
+real `ng serve` frontend both started in the background and health-polled
+before the suite runs, then `npm run e2e` against them - the same
+zero-mocks setup this doc describes above, just automated instead of
+run by hand. It runs after (`needs:`) the `backend`/`frontend` jobs pass,
+so a plain unit-level failure is reported faster and never burns the
+extra CI minutes this slower job takes. On failure, the Playwright HTML
+report and both servers' logs are uploaded as workflow artifacts for
+debugging. Only the one critical-path journey is covered today, not
+every page/flow in the app - a real, deliberate starting scope given the
+substantial coverage the other two test layers already provide; expand
+here as genuinely valuable end-to-end scenarios are identified, not as a
+blanket "cover everything" exercise.
+
+This repo currently has no `git push` credentials configured in this
+sandbox (see docs/DEPLOYMENT.md), so this workflow - like the rest of
+`.github/workflows/ci.yml` - has been written to run correctly against a
+real GitHub Actions runner but has not actually executed there yet;
+honestly disclosed rather than claimed as verified.

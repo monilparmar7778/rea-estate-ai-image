@@ -112,10 +112,44 @@ implemented against Razorpay's real documented API but unverified
 against a live account, since no credentials are available - see
 [BILLING.md](BILLING.md)).
 
+## CI/CD (Phase 34)
+
+`.github/workflows/ci.yml` runs on every push/PR to `master`:
+
+- `backend` - real `dotnet build`/`dotnet test` against a real Postgres
+  service container (matches this repo's `master` branch - an earlier
+  version of this workflow was mistakenly gated on a `main` branch that
+  doesn't exist here, so it had never actually triggered; a real, found-
+  and-fixed bug, not a hypothetical one).
+- `frontend` - real `ng build --configuration production` and
+  `ng test --watch=false` (headless Chrome).
+- `e2e` - runs Phase 32's real Playwright suite for real: a real Postgres
+  service container, real EF Core migrations, a real `dotnet run` backend
+  and a real `ng serve` frontend both started and health-polled before
+  the suite runs against them - see docs/TESTING_E2E.md. Gated behind
+  `backend`/`frontend` passing first.
+- `docker` - actually builds both `api.Dockerfile` and `web.Dockerfile`
+  (this is also the only place either image gets **built** at all, since
+  this project's dev sandbox has no Docker daemon - see "Known
+  limitation" above); pushes both to GHCR using the automatically-
+  provided `GITHUB_TOKEN` (no extra registry credential to configure),
+  but only on a real push to `master`, never from a pull request.
+
+This repo currently has no `git push` credentials configured in this
+sandbox, so this workflow has been written to run correctly against a
+real GitHub Actions runner but has **not actually executed there yet** -
+honestly disclosed here rather than claimed as verified, the same
+standard as the Docker images themselves.
+
 ## Not yet done
 
-- No CD pipeline (CI in `.github/workflows/ci.yml` builds and tests
-  only - Phase 34's scope).
+- No CD *deployment* step beyond publishing images to GHCR - nothing
+  currently pulls those images onto a real running host. Adding one
+  needs a real target (an SSH-reachable host, or a cloud provider's
+  deploy action) and real credentials for it, neither of which exist in
+  this environment; fabricating that step would violate this project's
+  own "never claim an external integration succeeded when it wasn't
+  actually called" rule, so it's left as a documented gap instead.
 - No Terraform/CloudFormation/IaC.
 - No secrets-manager integration - `.env`/environment variables only.
 - No production TLS termination config in `nginx.conf` (`listen 80`

@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
-    branches: [main]
+    branches: [master]
 
 jobs:
   backend:
@@ -67,3 +67,177 @@ jobs:
 
       - name: Unit tests
         run: npx ng test --watch=false --browsers=ChromeHeadlessNoSandbox
+
+  # Phase 34 ("CI/CD"). Runs the real Playwright suite (Phase 32) against a
+  # real `dotnet run` backend and a real `ng serve` frontend talking to each
+  # other over the wire and to a real Postgres database - the same
+  # zero-mocks setup used to hand-verify these tests locally before they
+  # were first committed (see docs/TESTING_E2E.md), now automated. Gated
+  # behind backend/frontend passing first so a broken unit-level change
+  # never burns CI minutes on a slower, harder-to-debug E2E run.
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: realestateai_e2e
+          POSTGRES_USER: realestateai
+          POSTGRES_PASSWORD: realestateai_dev_pw
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U realestateai"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ConnectionStrings__DefaultConnection: "Host=localhost;Port=5432;Database=realestateai_e2e;Username=realestateai;Password=realestateai_dev_pw"
+      Jwt__Secret: "ci-e2e-only-signing-secret-not-for-production-use-32chars+"
+      Jwt__Issuer: "RealEstateAI"
+      Jwt__Audience: "RealEstateAI"
+      ASPNETCORE_URLS: "http://localhost:5299"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/real-estate-ai-web/package-lock.json
+
+      - name: Apply EF Core migrations
+        working-directory: backend
+        run: |
+          dotnet tool install --global dotnet-ef
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          dotnet ef database update --project RealEstateAI.Infrastructure --startup-project RealEstateAI.Api
+
+      - name: Start backend (dotnet run)
+        working-directory: backend/RealEstateAI.Api
+        run: nohup dotnet run --configuration Release --no-launch-profile > /tmp/api.log 2>&1 &
+
+      - name: Wait for backend health
+        run: |
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:5299/health > /dev/null; then
+              echo "Backend is up"; exit 0
+            fi
+            sleep 2
+          done
+          echo "Backend never became healthy"; cat /tmp/api.log; exit 1
+
+      - name: Install frontend dependencies
+        working-directory: frontend/real-estate-ai-web
+        run: npm ci
+
+      - name: Install Playwright's managed Chromium
+        working-directory: frontend/real-estate-ai-web
+        run: npx playwright install --with-deps chromium
+
+      - name: Start frontend (ng serve)
+        working-directory: frontend/real-estate-ai-web
+        run: nohup npm start > /tmp/web.log 2>&1 &
+
+      - name: Wait for frontend
+        run: |
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:4200 > /dev/null; then
+              echo "Frontend is up"; exit 0
+            fi
+            sleep 2
+          done
+          echo "Frontend never became ready"; cat /tmp/web.log; exit 1
+
+      - name: Run Playwright E2E tests
+        working-directory: frontend/real-estate-ai-web
+        run: npm run e2e
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: frontend/real-estate-ai-web/playwright-report/
+          retention-days: 7
+
+      - name: Upload server logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-logs
+          path: |
+            /tmp/api.log
+            /tmp/web.log
+          retention-days: 7
+
+  # Phase 34 ("CI/CD"). Builds the real production images from Phase 33's
+  # docker-compose.yml/Dockerfiles - this is also the only place either
+  # Dockerfile actually gets built and verified, since this project's own
+  # dev sandbox has no Docker daemon available (see docs/DEPLOYMENT.md's
+  # "Known limitation"). Images are pushed to GHCR using the automatically-
+  # provided GITHUB_TOKEN - no separate registry credential to configure -
+  # but only on a real push to `master`, never from a pull request, and
+  # only after backend/frontend pass. This repo currently has no
+  # `git push` credentials configured in this environment, so this
+  # workflow has not actually executed on GitHub yet; it is written to run
+  # correctly once it does (see docs/DEPLOYMENT.md).
+  docker:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Metadata for api image
+        id: meta-api
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}/api
+
+      - name: Build (and push on master) api image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/api.Dockerfile
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.meta-api.outputs.tags }}
+          labels: ${{ steps.meta-api.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Metadata for web image
+        id: meta-web
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}/web
+
+      - name: Build (and push on master) web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/web.Dockerfile
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.meta-web.outputs.tags }}
+          labels: ${{ steps.meta-web.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

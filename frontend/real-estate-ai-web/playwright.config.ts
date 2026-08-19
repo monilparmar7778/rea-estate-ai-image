@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { existsSync } from 'fs';
 
 /**
  * Phase 32 ("Testing/E2E"). Real end-to-end tests: a real Chromium browser
@@ -13,8 +14,16 @@ import { defineConfig, devices } from '@playwright/test';
  * Uses the sandbox's existing system Chromium (see webServer.env note
  * below and docs/TESTING_E2E.md) rather than Playwright's own managed
  * browser download, since a working Chromium binary is already present
- * and already used for Karma - no reason to fetch a second one.
+ * and already used for Karma - no reason to fetch a second one. On a host
+ * without that binary (e.g. the Phase 34 CI runner), fall back to
+ * Playwright's own managed browser (installed there via
+ * `npx playwright install --with-deps chromium`) instead of a hardcoded
+ * path that would only ever exist on this one sandbox.
  */
+const systemChromium = '/usr/bin/chromium-browser';
+const chromiumExecutablePath =
+  process.env['PLAYWRIGHT_CHROMIUM_PATH'] ?? (existsSync(systemChromium) ? systemChromium : undefined);
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false, // tests share one real database - avoid cross-test interference
@@ -31,7 +40,7 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         launchOptions: {
-          executablePath: process.env['PLAYWRIGHT_CHROMIUM_PATH'] || '/usr/bin/chromium-browser',
+          executablePath: chromiumExecutablePath,
           args: ['--no-sandbox'], // same reasoning as karma.conf.js's ChromeHeadlessNoSandbox - this sandbox has no user namespaces for Chrome's own sandbox
         },
       },
