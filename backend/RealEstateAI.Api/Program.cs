@@ -2,9 +2,11 @@ using System.Net;
 using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 using RealEstateAI.Api.Middleware;
 using RealEstateAI.Application;
@@ -63,6 +65,33 @@ builder.Services.AddInfrastructure(builder.Configuration);
 
 var jwtSettings = builder.Configuration.GetSection("Jwt").Get<JwtSettings>() ?? new JwtSettings();
 
+// Phase 35 ("Production Configuration"). Skipped in Development (the
+// checked-in appsettings.Development.json intentionally carries a real
+// dev-only secret and connection string - see docs/SECURITY.md) and in
+// Testing (CustomWebApplicationFactory sets its own values via process
+// environment variables, always present by construction). Everywhere
+// else - Production first and foremost, but also any future Staging
+// environment - a missing/weak Jwt:Secret or empty connection string
+// must fail loudly at startup, not start "successfully" and then either
+// mint tokens with a trivially-guessable key or crash mysteriously on
+// the first real database call. This is the difference between a real
+// deployment mistake surfacing in `docker compose up`'s own logs versus
+// surfacing as a silent 500 to a real user.
+if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+{
+    var startupErrors = RealEstateAI.Api.StartupConfigurationValidator.Validate(
+        jwtSettings.Secret,
+        builder.Configuration.GetConnectionString("DefaultConnection"));
+
+    if (startupErrors.Count > 0)
+    {
+        throw new InvalidOperationException(
+            $"Refusing to start in the '{builder.Environment.EnvironmentName}' environment with invalid configuration:\n"
+            + string.Join('\n', startupErrors.Select(e => $"  - {e}"))
+            + "\nSee .env.example / docs/DEPLOYMENT.md for the required environment variables.");
+    }
+}
+
 builder.Services.AddAuthentication(options =>
 {
     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -116,6 +145,19 @@ builder.Services.AddAuthorization(options =>
 });
 
 builder.Services.AddSignalR();
+
+// Phase 35 ("Production Configuration"). Real, DB-aware health check -
+// not just "is the process alive" (that was Program.cs's original
+// hardcoded `Results.Ok(...)`, which would happily report "healthy"
+// even with Postgres completely unreachable). Real, because
+// docker-compose.yml's `api` healthcheck (Phase 33) gates whether `web`
+// starts serving traffic at all (`depends_on: api: condition:
+// service_healthy`) - a liveness-only check there would let `web` come
+// up pointed at a backend that can't actually serve a single real
+// request. AddDbContextCheck is the standard ASP.NET Core building
+// block for exactly this, not custom-rolled logic.
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<ApplicationDbContext>(name: "database");
 
 // Phase 31 ("Performance"): compresses every JSON API response and
 // served static file (real bandwidth savings for this product's real
@@ -250,7 +292,23 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapHub<MarketingJobHub>("/hubs/marketing-jobs");
 
-app.MapGet("/health", () => Results.Ok(new { status = "healthy", timestampUtc = DateTime.UtcNow }))
+app.MapHealthChecks("/health", new HealthCheckOptions
+{
+    // Preserve the original {"status": "...", "timestampUtc": "..."} JSON
+    // shape (see docs/API.md) rather than the default plain-text
+    // "Healthy"/"Unhealthy" body, now backed by the real database check
+    // above instead of a hardcoded constant.
+    ResponseWriter = async (context, report) =>
+    {
+        context.Response.ContentType = "application/json";
+        var payload = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            status = report.Status == HealthStatus.Healthy ? "healthy" : "unhealthy",
+            timestampUtc = DateTime.UtcNow,
+        });
+        await context.Response.WriteAsync(payload);
+    },
+})
     .WithName("Health")
     .WithTags("System");
 

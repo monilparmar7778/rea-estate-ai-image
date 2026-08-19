@@ -76,6 +76,42 @@ committed; the `appsettings.Development.json` secret/connection string
 checked into this repo are explicitly dev-only placeholders (see
 [SECURITY.md](SECURITY.md)).
 
+### Fail-fast startup validation (Phase 35)
+
+Outside Development/Testing, the Api now refuses to start at all if
+`Jwt:Secret` is missing/shorter than 32 bytes or
+`ConnectionStrings:DefaultConnection` is empty
+(`StartupConfigurationValidator` - unit tested directly, not only
+reachable by booting a real host). A misconfigured production deployment
+now fails loudly in its own startup logs, with a specific, actionable
+message - not silently, either minting JWTs with a trivially-guessable
+key or crashing mysteriously on the first real database call.
+
+### Real health check (Phase 35)
+
+`/health` now actually checks the database is reachable
+(`AddDbContextCheck<ApplicationDbContext>`) instead of returning a
+hardcoded constant - real, because `docker-compose.yml`'s `api`
+healthcheck (Phase 33) is what gates whether `web` starts serving
+traffic at all. Returns 200 `{"status":"healthy",...}` when the database
+answers, 503 `{"status":"unhealthy",...}` when it doesn't - both paths
+verified live in `HealthCheckTests`/`HealthCheckWithBrokenDatabaseTests`,
+the latter against a genuinely unreachable host, not a mock.
+
+### Production-appropriate logging (Phase 35)
+
+`appsettings.json` previously had a `Logging:LogLevel` section that
+Serilog (the app's actual logging pipeline, wired up via `UseSerilog` in
+`Program.cs`) never read - Serilog's configuration binder looks for a
+`Serilog` section, so every environment ran at Serilog's own verbose
+defaults regardless of what that dead config claimed. Replaced with a
+real `Serilog:MinimumLevel` section: `Microsoft`/`Microsoft.AspNetCore`/
+`Microsoft.EntityFrameworkCore`/`System` at `Warning` by default (quiet,
+production-appropriate - no more one log line per SQL command), with
+`appsettings.Development.json` overriding those specific namespaces back
+to `Information` so local development still sees full request/SQL
+logging.
+
 ## Running the real stack locally
 
 ```bash

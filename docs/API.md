@@ -259,7 +259,7 @@ Phase 27. Real, dynamically-generated - see [PUBLIC_PAGES.md](PUBLIC_PAGES.md).
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/health` | Liveness check, no auth. |
+| GET | `/health` | Health check, no auth - real, checks the database is actually reachable (Phase 35), not just that the process is up. Returns 200 `{"status":"healthy",...}` or 503 `{"status":"unhealthy",...}`. |
 
 ## Error shape
 
