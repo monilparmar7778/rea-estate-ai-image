@@ -59,7 +59,7 @@ check before relying on it.**
 | 37 | Demo Mode (a real, idempotent `dotnet run -- seed-demo` CLI verb - `DemoDataSeeder` - that drives the exact same `IAuthService`/`IPropertyService`/`ISubscriptionService` a real user's browser calls, never raw DbContext inserts, so the seeded org is exactly as valid as one created by hand; found and fixed a real interaction with Phase 17's Free-plan 1-property limit along the way - the demo's 6 properties genuinely couldn't be created until the seeder legitimately upgrades the org via the same real, no-payment `ChangePlanAsync` a real "Upgrade" button calls; deliberately seeds zero property photos rather than fabricate stock images and present them as real listings; verified live end-to-end against the real dev database, including a second run proving it never duplicates data) | ✅ Done, tested end-to-end |
 | 38 | Final Security/Production Audit (a hostile, area-by-area review of the real code, not a blanket "secure" - found and fixed one genuine issue: refresh tokens were stored in plaintext in `RefreshTokens.Token`, a real risk since they're long-lived bearer credentials - now a SHA-256 digest at rest, same reasoning passwords are hashed for, with a regression test reading the actual database row; re-verified SQL injection, XSS on both real server-rendered HTML/XML surfaces, IDOR/organization isolation, CORS, CSP, payment-webhook idempotency, and committed secrets all hold up under direct inspection, not assumption; found and honestly documented one genuine feature gap along the way - no forgot-password flow exists) | ✅ Done, tested end-to-end |
 | 39 | Final Production Readiness Review ([docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) - a real, live re-verification, not a rubber stamp: fresh `dotnet ef database update` confirmed idempotent, both servers restarted clean and the full Playwright E2E suite re-run against them, sitemap/robots/social-preview/health/compression/security-headers all hit directly against the running server in this review; verdict is "ready, with honestly-scoped limitations" - Docker images still unbuilt in this sandbox, Razorpay/S3/Gemini unverified against live accounts, CI never run on a real GitHub Actions runner - never "fully verified" where it wasn't) | ✅ Done |
-| 40 | Final Release | 🚧 Not started |
+| 40 | Final Release ([docs/RELEASE.md](docs/RELEASE.md) - final re-verification: backend 249/249 tests passing on a clean run, frontend 76/76, full production builds clean both sides, Phase 32's E2E suite passing live; V1 feature list, architecture, deployment/environment/migration requirements, honestly-scoped known limitations, rollback procedure, and a post-deployment smoke-test checklist) | ✅ Done |
 
 Everything marked ✅ has been built for real, compiled, and verified against
 a live Postgres database (not mocked out) — see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
@@ -152,6 +152,7 @@ and only switches to Gemini when a key is configured. See
 - [TESTING_E2E.md](docs/TESTING_E2E.md)
 - [DEMO.md](docs/DEMO.md)
 - [PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md)
+- [RELEASE.md](docs/RELEASE.md)
 
 ## License
 
