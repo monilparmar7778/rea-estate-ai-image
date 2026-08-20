@@ -8,20 +8,16 @@
 // on the same origin as the page itself), the Android build needs a
 // real, absolute URL to the actual production backend.
 //
-// This points at the same real server + nginx `/api/` proxy the web
-// app itself uses (see infrastructure/docker/nginx.conf) - not a
-// separate/mock endpoint, and never localhost/127.0.0.1/10.0.2.2.
-//
-// KNOWN, DOCUMENTED LIMITATION (see docs/ANDROID-APP.md "HTTPS"):
-// this production server does not yet have a domain or TLS certificate
-// configured, so this is plain HTTP. This is NOT production-secure and
-// is called out explicitly, not silently shipped - the Android
-// network security config (android/app/src/main/res/xml/network_security_config.xml)
-// narrowly allows cleartext ONLY to this one specific host, not
-// globally, specifically so this can be swapped to https://realestateai.in
-// (or whichever real domain is provisioned) the moment one exists,
-// with no other code change required.
+// A real domain (anylazer.in) and a real Let's Encrypt certificate now
+// exist (see docs/DEPLOYMENT.md) - this points at the real HTTPS
+// origin, not the bare IP. Using the IP here was a real, confirmed bug:
+// once HTTPS was configured, nginx's plain-HTTP listener started
+// redirecting every request (including /api/*) to https://<host>, and
+// a certificate for anylazer.in does not - and never will - validate
+// for the IP address itself, so every API call from the app failed
+// TLS validation before ever reaching the backend. Never
+// localhost/127.0.0.1/10.0.2.2, and never the bare IP again.
 export const environment = {
   production: true,
-  apiBaseUrl: 'http://89.40.10.190/api',
+  apiBaseUrl: 'https://anylazer.in/api',
 };
