@@ -153,6 +153,7 @@ and only switches to Gemini when a key is configured. See
 - [DEMO.md](docs/DEMO.md)
 - [PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md)
 - [RELEASE.md](docs/RELEASE.md)
+- [FINAL-LAUNCH-READINESS.md](docs/FINAL-LAUNCH-READINESS.md)
 
 ## License
 
