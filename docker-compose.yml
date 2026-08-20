@@ -1,5 +1,3 @@
-version: "3.9"
-
 # Phase 33 ("Docker Production Setup"). The Api/Web apps themselves are
 # still run directly with `dotnet run` / `ng serve` during day-to-day
 # development (see docs/DEVELOPMENT.md) for fast iteration - this compose
@@ -23,7 +21,16 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-realestateai}"]
+      # Found during the first real `docker compose up` of this stack:
+      # pg_isready with -U but no -d defaults to checking a database
+      # matching the *username* ("realestateai"), not the actual
+      # configured POSTGRES_DB - harmless (pg_isready still reports
+      # "accepting connections" on that FATAL response, so the
+      # healthcheck itself was never actually wrong), but it spammed a
+      # `FATAL: database "realestateai" does not exist` line into the
+      # real container logs every 5s, forever. Explicit -d fixes the
+      # log noise without changing the healthcheck's actual behavior.
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-realestateai} -d ${POSTGRES_DB:-realestateai_dev}"]
       interval: 5s
       timeout: 5s
       retries: 10
