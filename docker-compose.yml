@@ -109,6 +109,7 @@ services:
         condition: service_healthy
     ports:
       - "${WEB_PORT:-80}:80"
+      - "${WEB_HTTPS_PORT:-443}:443"
     volumes:
       # A dedicated, host-managed, read-only directory - deliberately
       # *not* baked into the image or committed to git (an APK is a
@@ -119,6 +120,17 @@ services:
       # (there is nothing else) could ever become reachable by adding
       # files to it. :ro so a compromised web container can't write here.
       - /var/www/realestateai-downloads:/var/www/realestateai-downloads:ro
+      # Let's Encrypt HTTP-01 challenge webroot (real domain: anylazer.in) -
+      # certbot writes challenge files here from the host; nginx only
+      # ever needs to read them back out to answer the validation
+      # request, hence :ro.
+      - /var/www/certbot-webroot:/var/www/certbot-webroot:ro
+      # The real certificate itself, issued by certbot on the host
+      # (docs/DEPLOYMENT.md) - never baked into the image, never
+      # committed anywhere. :ro - the container only ever needs to read
+      # it, and certbot's own renewal (a host-level cron/systemd timer,
+      # outside this container) is what keeps it current.
+      - /etc/letsencrypt:/etc/letsencrypt:ro
 
 volumes:
   postgres-data:

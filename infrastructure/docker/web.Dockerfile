@@ -9,4 +9,6 @@ RUN npm run build -- --configuration production
 FROM nginx:alpine AS runtime
 COPY --from=build /src/dist/real-estate-ai-web/browser /usr/share/nginx/html
 COPY infrastructure/docker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY infrastructure/docker/nginx-app-locations.conf /etc/nginx/app-locations.conf
 EXPOSE 80
+EXPOSE 443
