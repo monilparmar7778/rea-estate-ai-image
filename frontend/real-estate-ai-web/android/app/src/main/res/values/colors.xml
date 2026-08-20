@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The real web app's own brand.500 (tailwind.config.js) - not a Capacitor default. -->
+    <color name="colorPrimary">#f97316</color>
+    <color name="colorPrimaryDark">#c2410c</color>
+    <color name="colorAccent">#f97316</color>
+</resources>

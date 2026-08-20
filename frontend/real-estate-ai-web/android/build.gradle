@@ -1,0 +1,42 @@
+// Top-level build file where you can add configuration options common to all sub-projects/modules.
+
+buildscript {
+    
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.7.2'
+        classpath 'com.google.gms:google-services:4.4.2'
+
+        // NOTE: Do not place your application dependencies here; they belong
+        // in the individual module build.gradle files
+    }
+}
+
+apply from: "variables.gradle"
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+
+    // Real build error found and fixed: a transitive Cordova plugin
+    // dependency pulls in the old split kotlin-stdlib-jdk7/kotlin-stdlib-jdk8
+    // artifacts (pre-1.8, when JDK7/8 extensions were separate jars),
+    // which now duplicate classes already merged into the main
+    // kotlin-stdlib jar (1.8+) that capacitor-android itself uses -
+    // ":app:checkReleaseDuplicateClasses" fails the build otherwise.
+    // Excluding the two obsolete split artifacts is the standard fix
+    // for this well-known Capacitor/AGP8 conflict.
+    configurations.all {
+        exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'
+        exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
+    }
+}
+
+task clean(type: Delete) {
+    delete rootProject.buildDir
+}

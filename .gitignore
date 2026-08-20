@@ -18,6 +18,25 @@ frontend/**/.angular/
 frontend/**/coverage/
 npm-debug.log*
 
+# ===== Release artifacts =====
+# Built APKs are real, generated binaries - kept as build artifacts
+# (see docs/ANDROID-APP.md), not committed; this repo has no existing
+# policy for storing binaries in git.
+release/
+
+# ===== Android (Capacitor) =====
+# Real release-signing secrets - never commit (see docs/ANDROID-APP.md).
+frontend/**/android/keystore/
+frontend/**/android/keystore.properties
+frontend/**/android/**/*.keystore
+frontend/**/android/**/*.jks
+# Generated build output/local machine config - not source.
+frontend/**/android/app/build/
+frontend/**/android/build/
+frontend/**/android/.gradle/
+frontend/**/android/capacitor-cordova-android-plugins/build/
+frontend/**/android/local.properties
+
 # ===== IDE =====
 .vs/
 .vscode/

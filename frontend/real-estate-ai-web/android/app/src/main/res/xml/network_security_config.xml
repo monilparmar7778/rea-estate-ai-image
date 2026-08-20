@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Phase 8 (Android APK production readiness). The real production
+  server (see docs/ANDROID-APP.md "HTTPS") does not yet have a domain
+  or TLS certificate configured - only plain HTTP is available today.
+
+  This is a NARROW, explicit exception for exactly one known host, not
+  a blanket `android:usesCleartextTraffic="true"` (which would allow
+  cleartext to *any* host the app ever talks to). Every other domain
+  this app might ever reach still requires HTTPS by default.
+
+  THIS IS NOT PRODUCTION-SECURE and is documented as such, not silently
+  shipped - see docs/ANDROID-APP.md and docs/ANDROID-APK-TEST-REPORT.md.
+  The moment a real domain + TLS certificate exists, this file (and
+  environment.capacitor.ts's apiBaseUrl) should be updated to the real
+  https:// origin and this cleartext exception removed entirely.
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">89.40.10.190</domain>
+    </domain-config>
+</network-security-config>
