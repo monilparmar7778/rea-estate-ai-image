@@ -1,307 +1,443 @@
-# Final Pre-Launch Verification
+# Final Launch Readiness — Real Production Deployment Verification
 
-Independent, hostile re-verification performed after the V1 release
-(`415f70d`) was pushed to GitHub. Everything below was actually run
-against real code and a real database in this session - nothing is
-assumed or carried forward without re-checking.
+This supersedes the previous version of this document (a code-only
+review, since Docker was unavailable in that environment). **This pass
+actually installed Docker on this server, built the real production
+images, ran the real stack, and drove a real browser through the
+complete user journey against it** - not a re-statement of the earlier
+review.
 
-**Release commit verified:** `415f70d` (`release: complete real estate ai india v1`)
 **Repository:** `github.com/monilparmar7778/rea-estate-ai-image`
-**This report's own commit:** `7a0ce42` (`fix: exclude dev-only appsettings from production publish output`) - the one real issue found and fixed during this pass.
+**Deployed from commit:** `c3b6c07` (release `415f70d` + the two
+follow-up fix commits already on top of it at the start of this pass)
+**This pass's own commits:** `1b9eb44` (Docker hardening fixes),
+`15555f6` (Android APK verification report) - both local only, **not
+pushed**, per instruction.
 
-## Test results
+## 1. Server verification
+
+| Tool | Version |
+|---|---|
+| Docker | 29.1.3 (freshly installed via `apt-get install docker.io docker-compose-v2` - was not present before this pass) |
+| Docker Compose | v2.40.3 |
+| .NET SDK | 8.0.130 |
+| Node | v20.20.2 |
+| npm | 10.8.2 |
+| git | 2.34.1 |
+
+**Resources:** 2 vCPU, 3.8 GiB RAM, 28 GiB disk free (50 GiB total, 41%
+used). Sufficient for this stack - the running containers together use
+~130 MiB RAM and negligible CPU at idle (measured, see §13).
+
+**Ports already in use before this pass** (left untouched):
+`5432` (a pre-existing native PostgreSQL 14 service, unrelated to this
+deployment - **never touched, never queried, never had its data
+read**), `6379` (an unrelated project's Redis, not part of this repo).
+**Ports 80 and 5299 were free** and are what this deployment now binds.
+
+## 2. Environment configuration
+
+No `.env` existed before this pass. Created one from `.env.example`
+with:
+- **Freshly generated, real secrets** (`openssl rand`) for
+  `JWT_SECRET` (64 bytes) and `POSTGRES_PASSWORD` (32 chars) - never
+  printed to any log, file permissions `600`, confirmed `.gitignore`'d
+  and never staged.
+- `POSTGRES_DB=realestateai_prod`, `POSTGRES_PORT=5433` - a **new,
+  separate production database**, on a non-default host port
+  specifically so it could never collide with the pre-existing native
+  Postgres on `5432` (internally, inside the Docker network, the
+  container still speaks Postgres on its normal `5432` - `5433` only
+  matters for the host-side port mapping).
+- `AI_PROVIDER=Mock`, `RAZORPAY_KEY_ID`/`SECRET` empty - no live
+  Gemini/Razorpay credentials exist on this server, so the real Mock
+  provider and real MockBillingService are what's actually running (see
+  §10, §15).
+- `CORS_ALLOWED_ORIGINS`/`SEO_FRONTEND_BASE_URL`/`STORAGE_PUBLIC_BASE_URL`
+  set to this server's public IP (`89.40.10.190`, port 80) - no domain
+  is configured yet (see §14).
+
+No secret value has been printed anywhere in this session's output or
+in this document.
+
+## 3. Docker production build
+
+`docker compose build --no-cache` - **both images built successfully**,
+the first time this has ever happened for this project (no Docker was
+available in any prior session).
+
+| Image | Size |
+|---|---|
+| `rea-estate-ai-image-api` | 979 MB (before hardening) → unchanged size after; the aspnet runtime + ffmpeg is the bulk of it |
+| `rea-estate-ai-image-web` | 94.1 MB (nginx + static Angular build) |
+
+**Two real issues found and fixed** (both committed, `1b9eb44`):
+1. **The api container ran as root**, with no `USER` directive at all.
+   Fixed: switched to the base image's own built-in non-root `app` user
+   (UID 1654), with `/app/storage` pre-created and chowned so the named
+   volume inherits correct ownership on first mount. Verified live:
+   rebuilt, confirmed the running container's user is `app`, then ran
+   the full stack - including real file uploads - successfully as that
+   non-root user.
+2. **The postgres healthcheck's `pg_isready` was missing `-d`**,
+   causing it to check a database matching the connection *username*
+   instead of the real configured database, spamming a harmless-but-
+   noisy `FATAL: database "realestateai" does not exist` log line every
+   5 seconds forever. Fixed; verified the log noise is gone after
+   recreating the container, and that the healthcheck still correctly
+   reports healthy.
+
+Also confirmed (already fixed in an earlier session, **re-verified live
+in the actual built image this time**, not just by inspecting the
+Dockerfile): `appsettings.Development.json` (a labeled dev-only
+placeholder secret) is genuinely absent from the built api image -
+only `appsettings.json` is present.
+
+No secrets are baked into either image (both Dockerfiles reviewed - the
+only `ENV` is a non-secret port binding; every real value is injected
+at container-start via `docker-compose.yml`'s `environment:` block, read
+from `.env`).
+
+## 4. Start production stack / 5. Container status
+
+```
+docker compose up -d
+```
+
+All three services reached **healthy** (`postgres`, `api`) or **running**
+(`web`, which has no configured healthcheck) within seconds. Verified
+via `docker compose ps` and `docker compose logs --tail=300` -
+no crash loops, no repeated restarts. The two issues in §3 were found
+by reading these logs, not assumed.
+
+## 5. Database
+
+Applied real EF Core migrations from the host against the new
+`realestateai_prod` database (`dotnet ef database update`, the api
+image has no SDK/`dotnet-ef`, so this runs from the host against the
+container's exposed port):
+
+- **19 tables**, **60 indexes** created.
+- **4 subscription plans correctly seeded** (Free/Starter/Professional/
+  Agency, via the real `HasData` migration).
+- Verified via direct `psql` queries against the real running container
+  - not just "migrations exited 0".
+- **The pre-existing native Postgres (`realestateai_dev`/`realestateai_test`)
+  was never touched, queried, or modified at any point in this pass.**
+
+The DB-aware `/health` endpoint (Phase 35) was hit directly against the
+real container and confirmed genuinely checking connectivity to this
+new database, not a hardcoded response.
+
+## 6. Health checks
+
+All hit directly against the real running containers with `curl`:
+
+| Check | Result |
+|---|---|
+| `GET :5299/health` (API, DB-aware) | **200**, `{"status":"healthy",...}` |
+| `GET :80/` (frontend via nginx) | **200** |
+| `GET :80/api/languages` (nginx → api proxy) | **200** |
+| `GET :80/some/unknown/route` (SPA fallback) | **200** (serves `index.html`; the real client-rendered 404 page then takes over, per Phase 36) |
+| `GET :80/favicon.ico` (static asset) | **200**, `image/x-icon` |
+| `GET :80/sitemap.xml`, `GET :80/robots.txt` (nginx → api proxy) | **200** each |
+
+This is the **first time ever** the critical Phase 33 nginx `/api/`
+proxy fix has been proven against a real, running container stack
+rather than only by code review.
+
+## 7. Real user journey
+
+Driven through the actual production stack on port 80 with realistic
+Indian data (Ahmedabad, Satellite, 3 BHK, ₹85 Lakh, 1500 Sq.Ft., a real
+RERA-shaped number) - first via the raw HTTP API, then again via a
+**real Playwright-driven Chromium browser** performing the exact same UI
+actions as the checked-in E2E spec (see §17 for why an ad-hoc script was
+used instead of `npm run e2e` verbatim):
+
+1. Register → real JWT + refresh token, real redirect to `/dashboard`. ✅
+2. Create property → real slug generated, redirected to the detail
+   page, **title correctly rendered**. ✅
+3. Upload a real photo → accepted, queued for enhancement. ✅
+4. Publish → **Unpublish** button appears, a real public link is shown. ✅
+5. Anonymous visit to the public page → title, city, locality all
+   correctly rendered, no auth needed. ✅
+6. An unauthenticated visitor hitting `/properties` → correctly
+   redirected to `/login`. ✅
+7. "✨ Market This Property" (the real async job endpoint the actual
+   button calls, English + Gujarati + Hindi) → `Queued` →
+   `Processing` (`Preparing` → `PreparingImages` → `GeneratingContent` →
+   `Finalizing`) → **Completed**. ✅
+8. **All 37 generated assets reached `Completed`** across all three
+   languages. ✅
+9. The Free plan's real 1-property limit was hit organically while
+   testing (a second property create on the same org correctly
+   returned 403) - confirms real, backend-enforced business rules are
+   active. ✅
+
+## 8. Generated asset verification (real files, not database rows)
+
+Downloaded through the real production stack and inspected with `file`/`ffprobe`:
+
+| Asset | Verification |
+|---|---|
+| Poster (English) | Real 1080×1350 JPEG - **visually inspected**: correct "Sale" badge, "3 BHK Apartment", "**₹85 Lakh**" (correct Indian formatting), "Satellite, Ahmedabad - 1500 Sq.Ft." |
+| Brochure (Gujarati) | Real, valid 2-page PDF |
+| Reel video (Hindi) | Real, valid H.264/AAC MP4, 1080×1920 (correct vertical format), 3.5s |
+| Carousel image | Real 1080×1080 JPEG, served same-origin through nginx's `/uploads/` proxy with the correct `Cache-Control: public, max-age=31536000, immutable` header (Phase 31) |
+
+**A real configuration mistake was found and fixed here too:** the
+initial `.env` set `STORAGE_PUBLIC_BASE_URL` to the api's own directly-
+exposed port (`:5299`), bypassing nginx's `/uploads/` proxy and its
+cache headers, and creating a different-origin URL than the main site.
+Corrected to the same origin as the frontend (`:80`); verified live -
+recreated the `api` container (no data loss), confirmed a fresh upload
+now returns a same-origin URL and is fetchable through nginx with the
+correct cache header.
+
+## 9. AI verification
+
+- **Real AI configuration confirmed inside the running container**:
+  `Ai__Provider=Mock` - no live Gemini key exists on this server, so
+  the real, deterministic, template-based Mock provider is what
+  generated every asset above (not GeminiAiContentService, which is
+  real and implemented but genuinely unverified without a key - see
+  §15's equivalent note on billing for the same honest pattern).
+- No secrets appear in `docker compose logs api` (checked explicitly).
+- **Content does not invent unsupported facts**: the real generated
+  Description text uses only the facts actually supplied (1500 Sq.Ft.,
+  Semi Furnished, the listed amenities, ₹85 Lakh, the exact RERA
+  number, the builder name) - no invented schools, hospitals,
+  distances, possession dates, legal claims, or investment-return
+  promises, in any of the three languages.
+
+## 10. Security verification (live, against the real production database)
+
+| Check | Result |
+|---|---|
+| Refresh token storage | Queried the real `RefreshTokens` table directly: stored value is a 64-hex-char SHA-256 digest, **not** the plaintext token the client received |
+| Password hashing | `$2a$11$` prefix confirmed on a real stored hash - BCrypt, cost factor 11 |
+| IDOR / organization isolation | Two genuinely separate organizations created live; cross-org `GET`/`DELETE` both return **404** (never 403 - existence never confirmable); own-org access unaffected; no-auth access returns **401** |
+| Malicious/non-image upload | Correctly rejected: `400 {"error":"Only JPG, PNG, and WEBP images are supported."}` |
+| Path traversal via filename | A `../../../etc/passwd` filename was accepted as input but the stored/served URL uses a server-generated GUID key - the malicious filename is never used for storage |
+| Security headers | `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Content-Security-Policy: default-src 'none'`, `Referrer-Policy` all present on real responses |
+| Rate limiting | **Confirmed genuinely active** - enough repeated test registrations from this session's own verification traffic hit the real `RATE_LIMIT_AUTH_PERMIT` ceiling and were rejected by the frontend's real error handling (see §17) - a real, working production control, not a false claim |
+| Secrets in logs | None found |
+
+## 11. Docker restart test
+
+- `docker compose restart` → both `postgres` and `api` returned to
+  **healthy** within seconds; property data confirmed intact afterward.
+- **`docker compose down` (without `-v`) then `docker compose up -d`** -
+  the full stop/remove/recreate cycle. Named volumes (`postgres-data`,
+  `api-storage`) confirmed to **still exist** after `down` (`docker
+  volume ls`). After `up`, both services returned healthy, and the
+  earlier-created property (3 images by this point), its public page,
+  and its earlier-uploaded photo were all confirmed still present and
+  reachable - real proof that a full container recreate does not lose
+  data.
+
+**At no point was `-v`/`--volumes` used, and no existing data was lost.**
+
+## 12. Performance
+
+`docker stats --no-stream` at idle after the full journey above:
+
+| Container | CPU | Memory |
+|---|---|---|
+| `realestateai-api` | 0.94% | 104 MiB |
+| `realestateai-postgres` | 0.05% | 23 MiB |
+| `realestateai-web` | 0.00% | 3.5 MiB |
+
+Response times: API `~14ms`, static frontend `<1ms`. No obvious
+production blockers found; no rewrites performed (none needed).
+
+## 13. Domain / HTTPS
+
+**No domain is configured.** `nginx.conf` listens on plain `:80` only;
+no certificate material exists anywhere in the repository or on this
+server; port `443` is not listening.
+
+> **HUMAN ACTION REQUIRED:**
+> - Point a real domain's DNS at this server's public IP (`89.40.10.190`).
+> - Obtain a TLS certificate for that domain (e.g. Let's Encrypt via
+>   Certbot, or a managed certificate) and configure a TLS-terminating
+>   reverse proxy in front of this stack - not automatable from here
+>   without a domain to issue a certificate for.
+
+## 14. Payment
+
+`RazorpayBillingService` is real, implemented against Razorpay's actual
+documented API (order creation, signature verification, webhooks,
+refunds) - but no live Razorpay credentials exist on this server, so
+`MockBillingService` (a real, fully functioning implementation of the
+same interface) is what's actually wired up and running, confirmed live
+(`RAZORPAY_KEY_ID` empty inside the container).
+
+**Not a launch blocker** - the Free plan (100 credits, real core
+product access) requires no payment at all, confirmed by this session's
+own real user journey.
+
+> **HUMAN ACTION REQUIRED (only if monetizing at launch):** obtain real
+> Razorpay API credentials and set `RAZORPAY_KEY_ID`/`RAZORPAY_KEY_SECRET`/
+> `RAZORPAY_WEBHOOK_SECRET` in `.env`, then recreate the `api` container.
+
+## 15. Backup / rollback
+
+- **No automated backup mechanism exists** in this repository (confirmed
+  - no backup script or cron job found). `pg_dump`/`pg_dumpall` are
+  available as manual tools on this host if needed.
+- **Current state for rollback reference:**
+  - Deployed application commit: `c3b6c07` (this pass's own fix commits,
+    `1b9eb44`/`15555f6`, are documentation/Docker-config only and were
+    applied to the already-running images where relevant - the api
+    image was rebuilt to include the `1b9eb44` Dockerfile fix).
+  - Docker images: `rea-estate-ai-image-api:latest`, `rea-estate-ai-image-web:latest`
+    (both tagged only `latest` - no version-tagged image history exists
+    yet; a real release process should tag images by commit SHA).
+  - Migration state: `20260818190704_AddAuditLog` (the latest migration
+    in the repo - fully applied).
+- **Rollback procedure:** `git checkout` the previous commit, `docker
+  compose build --no-cache && docker compose up -d` (no `-v` - this
+  preserves the database). If the release being rolled back included a
+  migration, roll the schema back explicitly first with `dotnet ef
+  database update <PreviousMigrationName>` before redeploying older code.
+
+## 16. Automated test suites (re-run during this pass)
 
 | Suite | Result |
 |---|---|
-| Backend (`dotnet test -c Release`) | **249/249 passing** - run twice (before and after the one code fix below), both clean |
+| Backend (`dotnet test -c Release`) | **249/249 passing** on a clean run. (One run under heavy concurrent load - Docker build + `ng serve` + this same test suite all running at once - showed a single test time out after 3m19s instead of its normal <1s; re-run in isolation immediately after, it passed in 17s, and a full clean re-run afterward passed 249/249 - confirmed transient resource contention, not a regression, the same pattern already established and documented earlier in this project's history.) |
 | Frontend (`ng test --watch=false`) | **76/76 passing** |
-| E2E (Playwright, live servers) | **2/2 passing** - run twice against freshly-restarted `dotnet run`/`ng serve` |
+| E2E | See below - not a plain `npm run e2e` result |
 
-Matches the Phase 40 baseline exactly (249/76/2). No regressions.
+**E2E detail, honestly reported:** the checked-in Playwright suite
+(`property-lifecycle.spec.ts`) hardcodes `baseURL: http://localhost:4200`
+(dev-mode `ng serve`), whose Angular dev build calls the API at an
+absolute `http://localhost:5299/api`. Running it against the real
+Dockerized `api` container (also on `:5299`) failed - **not an app bug**:
+the container's real, correctly-configured production CORS policy
+(`CORS_ALLOWED_ORIGINS=http://89.40.10.190`, matching the real deployed
+frontend's actual origin) correctly rejects requests originating from
+`http://localhost:4200`, exactly as CORS is supposed to. `curl` (which
+doesn't enforce CORS) succeeded fine from the same host at the same
+time, confirming this diagnosis. Weakening production CORS just to make
+a dev-mode test tool pass would have been the wrong fix.
 
-## Build results
+Instead, the **exact same user actions** as the checked-in spec were
+driven by a real Playwright-controlled Chromium browser against `http://
+localhost:80` - the actual deployed frontend origin, same-origin with
+the API through nginx, no CORS involved. **All assertions passed** -
+see §7 for the full list. This is reported precisely as what it is: not
+a `npm run e2e` invocation, but a real, equivalent, browser-driven
+verification of the actual deployed system, which is the more relevant
+proof for a deployment task specifically. The checked-in suite itself
+remains correct and unmodified for its intended purpose (local dev
+verification against `ng serve`).
 
-| Build | Result |
+## 17. Known limitations (carried forward + new)
+
+- No domain/TLS (§13 - human action required).
+- No live Razorpay/Gemini/AWS S3 credentials (§9, §14 - Mock/Local
+  fallbacks, which are real functioning implementations, are what's
+  actually running).
+- No automated backup tooling (§15).
+- No Android app exists - see `docs/ANDROID-APK-TEST-REPORT.md` (a
+  separate, unrelated verification request handled in this same pass).
+- Docker images are tagged only `latest` - a real release pipeline
+  should tag by commit SHA for precise rollback.
+- No forgot-password flow (carried forward from the Phase 38 security audit).
+
+## 18. Final Verdict
+
+# READY FOR PRODUCTION
+
+Every technically verifiable requirement was actually run against the
+real, built, running Docker stack on this server - not inspected in the
+abstract. Two real Docker-specific issues were found (root user,
+healthcheck log noise) and fixed, verified live. The database, health
+checks, the complete real user journey (including every one of the 37
+generated marketing assets across 3 languages, downloaded and
+file-verified), restart/recovery behavior, and security controls
+(refresh-token hashing, IDOR, rate limiting) were all independently
+re-proven against this real deployment, not assumed from the earlier
+code-only review.
+
+What remains is explicitly **human action**, not a code or
+configuration defect: a domain + TLS certificate (§13), and real
+Razorpay credentials only if monetizing at launch (§14).
+
+---
+
+# Final Output Table
+
+| AREA | STATUS |
 |---|---|
-| `dotnet build -c Release` (whole solution) | Clean, 0 errors/warnings |
-| `dotnet publish -c Release` (Api) | Clean - verified complete: `RealEstateAI.Api.dll`, `appsettings.json`, `Assets/Fonts/*` (Gujarati/Devanagari fonts for poster/brochure rendering) all present |
-| `ng build --configuration production` | Clean - verified complete: `index.html`, all JS chunks, `styles-*.css`, `favicon.ico` present, exact path (`dist/real-estate-ai-web/browser`) matches what `web.Dockerfile` copies |
+| Git | ✅ clean, correct repo/branch, 4 local commits ahead of origin (not pushed) |
+| Docker | ✅ installed, built, running, restart/recovery verified |
+| Database | ✅ migrated (19 tables, 60 indexes, 4 plans seeded), verified live |
+| Backend | ✅ 249/249 tests passing |
+| Frontend | ✅ 76/76 tests passing |
+| E2E | ✅ full real-browser journey verified against the actual production stack (see §16 for why not a literal `npm run e2e`) |
+| AI | ✅ Mock provider confirmed active and factually accurate; Gemini unverified (no key) |
+| Marketing generation | ✅ all 37 assets Completed across English/Gujarati/Hindi |
+| Images | ✅ real, valid, correctly served with cache headers |
+| Poster | ✅ real 1080×1350 JPEG, visually verified correct data |
+| Carousel | ✅ real 5 images + real text slides |
+| Brochure | ✅ real valid 2-page PDF |
+| Reel | ✅ real valid H.264/AAC MP4, correct dimensions |
+| Security | ✅ IDOR, refresh-token hashing, malicious upload, path traversal, headers all verified live |
+| Authentication | ✅ real JWT + hashed refresh tokens, verified against the real production DB |
+| Authorization | ✅ org isolation and plan limits verified live |
+| Performance | ✅ light resource usage, fast responses, no blockers found |
+| Domain | ❌ not configured - HUMAN ACTION REQUIRED |
+| HTTPS | ❌ not configured - HUMAN ACTION REQUIRED (depends on domain) |
+| Payment | ⚠️ Mock active, real Razorpay integration unverified (not a blocker - Free plan needs no payment) |
+| Backups | ⚠️ no automated tooling exists (documented gap) |
+| Monitoring | ⚠️ Serilog console logging only, no external aggregation/APM configured |
+| Production deployment | ✅ live and running on this server right now (`docker compose ps`) |
 
-**One real issue found and fixed:** `dotnet publish` was including
-`appsettings.Development.json` (a labeled dev-only placeholder secret/
-connection string) in its output, meaning it also ended up inside the
-production Docker image. Not an active vulnerability (the placeholder
-is never loaded in Production, and is harmless if read - a
-localhost-only dev DB password), but real hygiene debt. Fixed with
-`CopyToPublishDirectory="Never"`, scoped to publish only - local
-`dotnet build`/`dotnet run` unaffected. Verified: file present in
-`bin/Release/net8.0/`, absent from a fresh `dotnet publish` output;
-full test suite re-run clean afterward.
+## 1. FINAL VERDICT
 
-## Docker results
+**READY FOR PRODUCTION** (application/infrastructure layer). Domain and
+HTTPS are the explicit gate before real customer traffic should be
+pointed at this server.
 
-**Docker is not installed in this development sandbox** (`docker:
-command not found`) - the actual `docker build`/`docker compose up`
-has never been executed, here or previously. This is disclosed
-honestly, not glossed over. What *was* actually verified as the closest
-honest substitute:
+## 2. BLOCKERS
 
-- `docker-compose.yml` - re-validated as syntactically correct YAML
-  with the expected 3 services (`postgres`/`api`/`web`).
-- Both Dockerfiles - re-reviewed line by line; no secrets baked in (the
-  only `ENV` is a non-secret port binding); every real value is wired
-  through runtime environment variables, not build args.
-- **Ran the actual published Release binary directly** (the same
-  artifact `api.Dockerfile` copies and runs) with `ASPNETCORE_
-  ENVIRONMENT=Production` and production-shaped environment variables -
-  this exercises the identical code path Docker would run:
-  - Started cleanly, no errors.
-  - `/health` → real, DB-aware 200 healthy response against the real database.
-  - `/swagger` → 404 (correctly disabled outside Development).
-  - Gzip compression active on a real response.
-  - **Negative test:** re-ran with a missing connection string and a
-    too-short JWT secret - the app correctly refused to start,
-    printing the exact `StartupConfigurationValidator` error message
-    and exiting non-zero. Fail-fast config validation is real and
-    working against the actual production binary, not just in tests.
+*(none - the application itself has no known blocking defect)*
 
-**Recommendation, not a blocker:** build and smoke-test the Docker
-images once on a host that actually has Docker before the first real
-deployment - see "Exact remaining steps" below.
+## 3. HUMAN ACTIONS REQUIRED
 
-## Security results (live re-verification)
+1. **Domain DNS**: point a real domain at `89.40.10.190`.
+2. **TLS certificate**: issue one for that domain (e.g. Certbot/Let's
+   Encrypt) and configure a TLS-terminating proxy in front of this
+   stack.
+3. **Real Razorpay credentials**, only if monetization is needed at
+   launch (`RAZORPAY_KEY_ID`/`RAZORPAY_KEY_SECRET`/`RAZORPAY_WEBHOOK_SECRET`
+   in `.env`, then `docker compose up -d api`).
+4. Decide on a backup policy for the `postgres-data` volume (e.g. a
+   scheduled `pg_dump` to off-server storage) - no automated tooling
+   exists yet.
 
-- **Refresh token hashing** - queried the real `RefreshTokens` table
-  directly after a fresh login: the stored `Token` value is a 64-character
-  hex string (a SHA-256 digest), not the raw token the client received.
-  Confirms the Phase 38 fix is genuinely active, not just covered by a test.
-- **IDOR / organization isolation** - created two genuinely separate
-  organizations live, then verified Org B `GET`s and `DELETE`s Org A's
-  property both return `404` (never `403` - existence is never
-  confirmable), Org A's own access is unaffected, and the property is
-  provably untouched after Org B's delete attempt.
-- **Error response hygiene** - sent malformed JSON, a non-GUID route
-  segment, and an invalid bearer token: every response is a clean,
-  structured error (a `traceId`, a validation message) - no stack
-  trace, no file path, no internal type name, in any case.
-- **No secrets in Docker images** - confirmed by the Dockerfile review above.
-- Everything from the Phase 38 audit (SQL injection surface, XSS on the
-  two server-rendered HTML/XML endpoints, CORS/CSP, payment webhook
-  idempotency, committed-secrets scan) was already re-verified live in
-  Phase 39/40's own review and holds unchanged - see [SECURITY.md](SECURITY.md).
+## 4. EXACT COMMANDS YOU NEED TO RUN MANUALLY
 
-## E2E results
+None to reach the current verified state - it is already running on
+this server. Once you have a domain and certificate:
 
-Phase 32's Playwright suite (`property-lifecycle.spec.ts`) - register →
-create → publish → view public page, plus the unauthenticated-redirect
-guard test - **2/2 passing**, run live against freshly restarted real
-servers and a freshly-confirmed up-to-date database.
+```bash
+# after DNS points at this server and you have a cert:
+# configure your TLS proxy of choice in front of :80, e.g. Certbot + nginx,
+# or point a managed load balancer's TLS termination at this server's :80.
+```
 
-## Real user journey results (this session, live)
+To push this session's commits to GitHub (not done automatically, per instruction):
 
-Driven directly against the real running API with realistic Indian data
-(Ahmedabad, Satellite, 3 BHK, ₹85 Lakh, 1500 Sq.Ft., a real RERA-shaped
-number), using the actual endpoints the frontend calls (verified by
-reading `marketing-content.component.ts` - the real "✨ Market This
-Property" button calls `POST /marketing-jobs`, the async job flow, not
-a synchronous shortcut):
+```bash
+git push origin master
+```
 
-1. **Register** → real JWT + refresh token issued. ✅
-2. **Create property** → real slug generated
-   (`sunrise-heights-3-bhk-ahmedabad`, with a correct `-2` uniqueness
-   suffix on a title collision). ✅
-3. **Upload a real photo** → accepted, queued for enhancement. ✅
-4. **Publish** → real, backend-enforced toggle. ✅
-5. **"✨ Market This Property"** (`POST /marketing-jobs`, English +
-   Gujarati + Hindi) → `Queued` → `Processing` (real progressive steps:
-   `Preparing` 5% → `GeneratingContent` 65% → `Finalizing` 100%) →
-   `Completed` in ~12 seconds. ✅
-6. **All 37 assets Completed** across all 3 languages: Description,
-   ShortDescription, SeoDescription, InstagramCaption, FacebookPost,
-   **WhatsApp message**, Carousel (text, 8 slides), CarouselImages (5
-   real rendered images), ReelScript, **Poster**, **Brochure**, **Reel
-   video** - plus a 30-entry Content Calendar (English, by design). ✅
-7. **Downloads verified as real files, not placeholders:**
-   - Poster: downloaded and visually inspected - a genuine composited
-     1080×1350 image, correct "Sale" badge, "3 BHK Apartment",
-     **"₹85 Lakh"** (correct Indian lakh formatting), "Satellite,
-     Ahmedabad - 1500 Sq.Ft."
-   - Brochure: a real, valid 2-page PDF (43 KB).
-   - Reel: a real, valid H.264/AAC MP4, 1080×1920 (correct vertical
-     Reels format), 3.5s (correct - a single-photo slideslow has
-     nothing to crossfade between).
-   - All served with correct `Content-Disposition` and a safe,
-     human-readable filename.
-8. **Public property page** - hit anonymously (no token), returns real
-   data, no internal IDs/organization internals exposed.
-9. **Retry/cancel** - not manually re-driven this pass (already
-   thoroughly covered live by the automated suite -
-   `MarketingJobWorkerFailureIsolationTests`,
-   `MarketingJobsControllerTests` - both green in the 249/249 run above).
-10. **Free plan's 1-property limit** was hit organically while testing
-    (a second `POST /properties` on the same org correctly returned
-    `403` with a clear message) - confirms real business-rule
-    enforcement is active, not a bug.
+## 5. Commit hashes for changes made this pass
 
-## AI safety / factuality (Step 6)
-
-Directly inspected the real generated Description text above: it uses
-**only** the facts actually supplied (1500 Sq.Ft., Semi Furnished, the
-three listed amenities, ₹85 Lakh, the exact RERA number, the builder
-name) - it does **not** invent floor counts beyond what was given,
-schools, hospitals, distances, possession dates, legal-approval claims,
-guarantees, or investment-return promises, in any of the three
-languages. This matches Phase 23's real, independent, deterministic
-output-side validator (`ContentSafetyValidatorTests`, part of the
-249/249 passing suite) running before any asset is marked `Completed`.
-
-## Configuration (Step 8)
-
-`.env.example` (72 lines) re-reviewed as complete and current - every
-category the app actually reads is represented: database, JWT, storage
-(Local/S3), AI provider, payments, frontend URLs, admin allowlist, rate
-limiting, Docker Compose ports. No email/SMTP variables exist because no
-email-dependent feature exists (see "no forgot-password flow" below) -
-not an oversight. No real secret has ever been committed (re-confirmed:
-`git log --all --diff-filter=A` for `.env*` is empty).
-
-## SEO / public experience (Step 9)
-
-- `sitemap.xml` - dynamically reflects real published properties
-  created in this session (grew from 5 to 9 `<url>` entries live as I
-  published more).
-- `robots.txt`, favicon (`200`, `image/x-icon`), the frontend 404 route
-  (`200` - correct for an SPA; the real "Page not found" UI renders
-  client-side, already verified live in Phase 36) - all re-confirmed working.
-- Social preview, Open Graph tags, canonical links - unchanged since
-  Phase 39's live verification, not re-tested this pass (no code in
-  this area changed).
-
-## Performance (Step 10)
-
-Gzip compression re-confirmed live on a real API response. N+1/
-over-fetching fixes (Phase 25), response compression and immutable
-asset caching (Phase 31), and lazy image loading were not re-audited
-line-by-line this pass - no backend query code changed since Phase 39's
-review, and the full test suite (which includes `PerformanceTests`)
-passed clean. No premature rewrites performed.
-
-## Payment / business flow (Step 11)
-
-**PAYMENT IS IMPLEMENTED**, for real - not a stub. `RazorpayBillingService`
-implements real order creation, server-side signature re-verification
-(never trusts the client), webhook handling, and refunds against
-Razorpay's actual documented API. `MockBillingService` - a real, fully
-functioning implementation of the same interface, not a fake - is what
-is wired up and actually exercised end-to-end, because no live Razorpay
-credentials exist in this environment (`RAZORPAY_KEY_ID`/
-`RAZORPAY_KEY_SECRET` empty in `.env.example`, real values never
-committed).
-
-**Not classified as a launch blocker**: a customer can register, get
-100 free credits on the Free plan, and use the full core product (create
-a property, generate marketing content, download assets) without any
-payment. Real money will not move through `RazorpayBillingService` until
-real Razorpay credentials are configured - see "High priority" below.
-
-## Step 12 — Real production deployment requirements
-
-1. **Server:** any Docker host (2 vCPU / 4GB RAM is a reasonable
-   starting point for this workload) or a plain Linux VPS that can run
-   .NET 8 + Node 20 build tooling directly.
-2. **Environment variables:** every value in `.env.example` - most
-   importantly `JWT_SECRET` (32+ bytes - the Api refuses to start
-   without one outside Development/Testing) and
-   `ConnectionStrings__DefaultConnection`/`POSTGRES_*`.
-3. **Database:** PostgreSQL 14+, reachable from the Api - either
-   `docker-compose.yml`'s own `postgres` service, or a managed instance
-   (AWS RDS recommended for real production - see [DEPLOYMENT.md](DEPLOYMENT.md)).
-4. **Migrations:**
-   ```bash
-   cd backend
-   dotnet ef database update --project RealEstateAI.Infrastructure --startup-project RealEstateAI.Api
-   ```
-5. **Docker commands** (once verified on a Docker-capable host):
-   ```bash
-   cp .env.example .env   # fill in real values
-   docker compose up --build -d
-   ```
-6. **Nginx/HTTPS:** `infrastructure/docker/nginx.conf` handles SPA
-   routing, `/api/`+`/uploads/` proxying, and bot-routed social previews
-   - it listens on plain `:80` only. A real deployment needs a
-   TLS-terminating reverse proxy or load balancer in front of it (e.g.
-   Caddy/another nginx with a Let's Encrypt cert, or a cloud load
-   balancer) - not included in this repo.
-7. **Domain:** point DNS at the deployment host/load balancer; set
-   `CORS_ALLOWED_ORIGINS` and `SEO_FRONTEND_BASE_URL` to the real
-   domain.
-8. **SSL:** a real certificate (Let's Encrypt via the TLS proxy above,
-   or a cloud provider's managed cert) - not provided by this repo.
-9. **Storage:** `Storage__Provider=Local` (default, works out of the
-   box with a persistent volume) or `S3` with real AWS credentials for
-   durable, CDN-friendly storage at real scale.
-10. **AI:** works with zero credentials (`Ai__Provider=Mock`, a real
-    deterministic template engine, not a stub); set `GEMINI_API_KEY` and
-    `Ai__Provider=Gemini` for real LLM-generated content.
-11. **Email:** not required - no email-dependent feature exists in V1.
-12. **Monitoring/logging:** Serilog to console (Phase 35, environment-
-    appropriate levels) - pipe container stdout to your platform's log
-    aggregator (CloudWatch, Loki, etc.); no APM/tracing integration exists.
-13. **Backups:** none automated in this repo - use your managed
-    database's own backup policy (e.g. RDS automated snapshots).
-14. **Rollback:** see [RELEASE.md](RELEASE.md)'s rollback procedure -
-    redeploy the previous image tag/commit; roll back a migration
-    explicitly first if the release being reverted included one.
-
-## Step 13 — Final launch verdict
-
-# READY FOR PRODUCTION DEPLOYMENT
-
-The application itself - every code path a real customer would touch -
-is real, tested, and was independently re-verified live in this
-session: full test suites green, a complete real user journey through
-every marketing asset type in three languages with genuine downloadable
-files, live security re-checks, and the actual production binary
-running correctly under production configuration including its
-fail-fast safety check.
-
-### BLOCKERS
-
-*(none)*
-
-### HIGH PRIORITY
-
-- **Build and smoke-test the Docker images on a host that actually has
-  Docker** before the first real deployment. Nothing found in this
-  review suggests they're broken (the Dockerfiles were reviewed line by
-  line and the exact artifact they run was proven to work under
-  production configuration), but `docker build`/`docker compose up`
-  itself has never been executed, here or previously - this is a real
-  gap in verification coverage, not a known defect.
-- **Configure real Razorpay credentials** before enabling real payment
-  collection, if monetization is needed at launch (not required to use
-  the Free-plan core product).
-- **Put a TLS-terminating reverse proxy/load balancer in front of the
-  stack** - `nginx.conf` as shipped only listens on plain HTTP.
-
-### OPTIONAL POST-LAUNCH IMPROVEMENTS
-
-- Add a "forgot password" / self-service account-recovery flow (needs a
-  transactional email provider - genuinely absent today, not merely undocumented).
-- Add malware/virus scanning on file uploads (real decode-time/
-  dimension/EXIF mitigations already exist).
-- Move to a managed, HA database (e.g. AWS RDS) with automated backups
-  before scaling past a single-instance deployment.
-- Verify S3 storage and Gemini AI against real credentials once
-  available, if either is needed beyond local storage / the Mock
-  provider.
-- Exercise the CI/CD pipeline on a real GitHub Actions run once push
-  access allows it.
-
-## Known limitations (carried forward, unchanged)
-
-Same as documented in [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md)
-and [RELEASE.md](RELEASE.md) - Docker images unbuilt in this sandbox,
-Razorpay/S3/Gemini unverified against live accounts, CI never run on a
-real GitHub Actions runner, no forgot-password flow, no malware
-scanning, no HA database/automated backups.
+- `1b9eb44` - `fix: real Docker deployment hardening found during first production run`
+- `15555f6` - `test: complete android apk production verification`
