@@ -154,6 +154,8 @@ and only switches to Gemini when a key is configured. See
 - [PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md)
 - [RELEASE.md](docs/RELEASE.md)
 - [FINAL-LAUNCH-READINESS.md](docs/FINAL-LAUNCH-READINESS.md)
+- [ANDROID-APP.md](docs/ANDROID-APP.md)
+- [ANDROID-APK-TEST-REPORT.md](docs/ANDROID-APK-TEST-REPORT.md)
 
 ## License
 
