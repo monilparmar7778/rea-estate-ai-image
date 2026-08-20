@@ -109,6 +109,16 @@ services:
         condition: service_healthy
     ports:
       - "${WEB_PORT:-80}:80"
+    volumes:
+      # A dedicated, host-managed, read-only directory - deliberately
+      # *not* baked into the image or committed to git (an APK is a
+      # binary release artifact, not source - see .gitignore's real
+      # `release/` exclusion). Only ever contains RealEstateAI.apk;
+      # nginx.conf's matching location is an exact-path match, never a
+      # broad `location /download/`, so nothing else in this directory
+      # (there is nothing else) could ever become reachable by adding
+      # files to it. :ro so a compromised web container can't write here.
+      - /var/www/realestateai-downloads:/var/www/realestateai-downloads:ro
 
 volumes:
   postgres-data:
