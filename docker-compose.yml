@@ -70,9 +70,17 @@ services:
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
-      # Index-based array binding (ASP.NET Core config convention) - one
-      # origin today, matching .env.example's single-value CORS_ALLOWED_ORIGINS.
+      # Index-based array binding (ASP.NET Core config convention). __0 is
+      # the real web frontend's origin; __1 is the Android (Capacitor)
+      # app's real, fixed origin (Capacitor's default androidScheme is
+      # 'https', so its WebView serves the bundled app from
+      # https://localhost) - not AllowAnyOrigin(), two specific real
+      # origins. If CORS_ALLOWED_ORIGIN_ANDROID is unset (no Android app
+      # in this deployment), __1 binds to an empty string, which never
+      # matches a real browser-sent Origin header - a harmless no-op,
+      # not a wildcard.
       Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGINS:-http://localhost:4200}
+      Cors__AllowedOrigins__1: ${CORS_ALLOWED_ORIGIN_ANDROID:-}
       # Phase 20: comma-separated allowlist, empty by default (no platform
       # admin) - never guess/hardcode a value here.
       PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-}
