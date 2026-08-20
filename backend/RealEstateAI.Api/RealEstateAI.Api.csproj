@@ -24,4 +24,23 @@
     <ProjectReference Include="..\RealEstateAI.Domain\RealEstateAI.Domain.csproj" />
   </ItemGroup>
 
+  <!--
+    Pre-launch hardening (found during final production verification):
+    appsettings.Development.json - a checked-in, explicitly-labeled
+    dev-only placeholder secret/connection string (see docs/SECURITY.md) -
+    was shipping inside `dotnet publish`'s output, and therefore inside
+    the production Docker image (api.Dockerfile publishes with
+    `-c Release`), even though ASP.NET Core never loads it there
+    (ASPNETCORE_ENVIRONMENT=Production in docker-compose.yml). The
+    placeholder itself was never a real secret, but a production image
+    should never carry non-production config files it will never use.
+    CopyToPublishDirectory="Never" removes it only from the publish/
+    Docker artifact - `dotnet build`/`dotnet run` for local development
+    are untouched, since they read from the regular build output
+    directory, not the publish one.
+  -->
+  <ItemGroup>
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
 </Project>
