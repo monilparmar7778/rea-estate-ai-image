@@ -72,12 +72,12 @@ public class PosterRenderingService : IPosterRenderingService
         var detailFont = scriptFamily.CreateFont(32, FontStyle.Regular);
 
         var transactionLabel = PropertyPhrases.TransactionVerb(context.TransactionType, language);
-        var headline = context.Bhk is { } bhk
+        var headline = context.EffectiveBhk is { } bhk
             ? $"{bhk} BHK {PropertyPhrases.PropertyType(context.PropertyType, language)}"
             : PropertyPhrases.PropertyType(context.PropertyType, language);
         var price = IndianCurrencyFormatter.Format(context.Price);
         var areaLabel = PropertyPhrases.AreaUnit(context.AreaUnit, language);
-        var detailLine = Truncate($"{context.Locality}, {context.City} - {context.Area:0.##} {areaLabel}", MaxDetailLineLength);
+        var detailLine = Truncate($"{context.Locality}, {context.City} - {PropertyAreaFormatter.Format(context.Area, areaLabel)}", MaxDetailLineLength);
 
         var badgeWidth = MeasureTextWidth(transactionLabel, badgeFont) + 40;
         var badgeRect = new SixLabors.ImageSharp.Drawing.RectangularPolygon(40, 40, badgeWidth, 56);

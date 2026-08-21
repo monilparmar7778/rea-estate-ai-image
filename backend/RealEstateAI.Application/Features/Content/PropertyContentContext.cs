@@ -34,4 +34,23 @@ public record PropertyContentContext(
     string? BuilderName,
     DateTime? PossessionDate,
     PropertyStatus Status,
-    IReadOnlyList<string> Amenities);
+    IReadOnlyList<string> Amenities)
+{
+    private static readonly HashSet<string> ResidentialPropertyTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Apartment", "Villa", "IndependentHouse",
+    };
+
+    /// <summary>
+    /// Real bug found and fixed: the property form lets BHK be entered
+    /// regardless of PropertyType, so a stray value (e.g. a leftover 2 from
+    /// switching an in-progress form from Apartment to Office) could reach
+    /// every renderer/AI prompt and produce a nonsensical "2 BHK Office".
+    /// BHK is only meaningful for genuinely residential property types -
+    /// every poster/carousel/brochure/reel renderer and both AI content
+    /// services must read this instead of the raw Bhk field, so "BHK"
+    /// never appears next to Plot/Commercial/Office/Shop/Warehouse/Land/
+    /// Other even if the record happens to carry one.
+    /// </summary>
+    public int? EffectiveBhk => ResidentialPropertyTypes.Contains(PropertyType) ? Bhk : null;
+}

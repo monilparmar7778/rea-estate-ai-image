@@ -213,6 +213,63 @@ public class MarketingJobsControllerTests : IClassFixture<CustomWebApplicationFa
     }
 
     [Fact]
+    public async Task UploadingAPhoto_AfterMarketing_InvalidatesAndRegeneratesTheImageBasedAssets()
+    {
+        // Regression test for a real, live production bug: "Market This
+        // Property" clicked before any photo existed produced a Poster
+        // (and CarouselImages/Brochure/ReelVideo) that render correctly
+        // but with an empty gradient background instead of the property's
+        // photo - and, because GenerateAsync deliberately skips
+        // regenerating anything already Completed, that render was never
+        // refreshed even after a real photo was uploaded. Traced via the
+        // real production database/logs; fixed in PropertyImageService
+        // (see InvalidateImageDependentAssetsAsync).
+        var (client, propertyId) = await RegisterAgencyWithPropertyAsync("Photo-After-Market Agency");
+
+        var firstCreate = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/marketing-jobs", new CreateMarketingJobRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var firstJob = await firstCreate.Content.ReadFromJsonAsync<MarketingJobDto>(JsonOptions);
+        await WaitForTerminalStatusAsync(client, firstJob!.Id);
+
+        var beforePhoto = await client.GetFromJsonAsync<List<MarketingAssetDto>>($"/api/properties/{propertyId}/content", JsonOptions);
+        var posterBefore = beforePhoto!.First(a => a.AssetType == MarketingAssetType.Poster);
+        posterBefore.Status.Should().Be(MarketingAssetStatus.Completed);
+        posterBefore.FileUrl.Should().NotBeNull(); // the gradient-only render - a real file, just the wrong background
+
+        var form = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(ValidJpegBytes);
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        form.Add(fileContent, "file", "property-photo.jpg");
+        var uploadResponse = await client.PostAsync($"/api/properties/{propertyId}/images", form);
+        uploadResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // The upload alone - no new marketing job, no regenerate call -
+        // must invalidate the now-stale, photo-less image-based assets.
+        var afterUpload = await client.GetFromJsonAsync<List<MarketingAssetDto>>($"/api/properties/{propertyId}/content", JsonOptions);
+        var posterAfterUpload = afterUpload!.First(a => a.AssetType == MarketingAssetType.Poster);
+        posterAfterUpload.Status.Should().Be(MarketingAssetStatus.Queued);
+        posterAfterUpload.FileUrl.Should().BeNull();
+
+        // Text-only assets never depend on a photo and must be left alone.
+        var descriptionAfterUpload = afterUpload!.First(a => a.AssetType == MarketingAssetType.Description && a.Language == ContentLanguage.English);
+        descriptionAfterUpload.Status.Should().Be(MarketingAssetStatus.Completed);
+
+        // "Market This Property" again (still no force) picks the
+        // invalidated Poster back up automatically and re-renders it -
+        // this time with the real uploaded photo available.
+        var secondCreate = await client.PostAsJsonAsync(
+            $"/api/properties/{propertyId}/marketing-jobs", new CreateMarketingJobRequest(new[] { ContentLanguage.English }), JsonOptions);
+        var secondJob = await secondCreate.Content.ReadFromJsonAsync<MarketingJobDto>(JsonOptions);
+        await WaitForTerminalStatusAsync(client, secondJob!.Id);
+
+        var afterRegenerate = await client.GetFromJsonAsync<List<MarketingAssetDto>>($"/api/properties/{propertyId}/content", JsonOptions);
+        var posterAfterRegenerate = afterRegenerate!.First(a => a.AssetType == MarketingAssetType.Poster);
+        posterAfterRegenerate.Status.Should().Be(MarketingAssetStatus.Completed);
+        posterAfterRegenerate.FileUrl.Should().NotBeNull();
+        posterAfterRegenerate.FileUrl.Should().NotBe(posterBefore.FileUrl); // a genuinely new render, not the stale one
+    }
+
+    [Fact]
     public async Task Job_WithUploadedPhotos_AlsoEnhancesThem()
     {
         // Phase 8: "Market This Property" enhances photos as a real step

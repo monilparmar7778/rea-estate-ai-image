@@ -33,7 +33,7 @@ public class CarouselRenderingService : ICarouselRenderingService
         var scriptFamily = PosterFonts.FamilyFor(language);
         var slides = new List<CarouselSlideResult>();
 
-        var headline = context.Bhk is { } bhk
+        var headline = context.EffectiveBhk is { } bhk
             ? $"{bhk} BHK {PropertyPhrases.PropertyType(context.PropertyType, language)}"
             : PropertyPhrases.PropertyType(context.PropertyType, language);
         var transactionLabel = PropertyPhrases.TransactionVerb(context.TransactionType, language);
@@ -56,7 +56,7 @@ public class CarouselRenderingService : ICarouselRenderingService
             photoContents.ElementAtOrDefault(1), scriptFamily,
             topBadge: null,
             bigText: price,
-            smallText: $"{context.Area:0.##} {areaLabel}", ct));
+            smallText: PropertyAreaFormatter.Format(context.Area, areaLabel), ct));
 
         // Slide 3: location, photo[2] if available.
         slides.Add(await RenderSlideAsync(

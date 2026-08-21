@@ -228,7 +228,7 @@ public class ReelRenderingService : IReelRenderingService
         var priceFont = PosterFonts.Latin.CreateFont(68, FontStyle.Bold); // currency stays Latin/digits, same rule as Poster
         var detailFont = scriptFamily.CreateFont(34, FontStyle.Regular);
 
-        var headline = context.Bhk is { } bhk
+        var headline = context.EffectiveBhk is { } bhk
             ? $"{bhk} BHK {PropertyPhrases.PropertyType(context.PropertyType, language)}"
             : PropertyPhrases.PropertyType(context.PropertyType, language);
         var price = IndianCurrencyFormatter.Format(context.Price);

@@ -8,6 +8,7 @@ using RealEstateAI.Application.Features.Credits;
 using RealEstateAI.Application.Features.Properties;
 using RealEstateAI.Domain.Entities;
 using RealEstateAI.Domain.Enums;
+
 using RealEstateAI.Infrastructure.Storage;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats.Jpeg;
@@ -130,6 +131,8 @@ public class PropertyImageService : IPropertyImageService
         _db.PropertyImages.Add(image);
         await _db.SaveChangesAsync(ct);
 
+        await InvalidateImageDependentAssetsAsync(property.Id, ct);
+
         return Result<PropertyImageDto>.Success(ToDto(image));
     }
 
@@ -246,6 +249,8 @@ public class PropertyImageService : IPropertyImageService
             await _fileStorage.DeleteAsync(processedKey, ct);
         }
 
+        await InvalidateImageDependentAssetsAsync(propertyId, ct);
+
         return Result<bool>.Success(true);
     }
 
@@ -264,6 +269,7 @@ public class PropertyImageService : IPropertyImageService
         }
 
         await _db.SaveChangesAsync(ct);
+        await InvalidateImageDependentAssetsAsync(propertyId, ct);
         return Result<bool>.Success(true);
     }
 
@@ -291,7 +297,62 @@ public class PropertyImageService : IPropertyImageService
         }
 
         await _db.SaveChangesAsync(ct);
+        await InvalidateImageDependentAssetsAsync(property.Id, ct);
         return Result<bool>.Success(true);
+    }
+
+    /// <summary>
+    /// Real production bug found and fixed: Poster/CarouselImages/Brochure/
+    /// ReelVideo (see MarketingAssetType) render from whichever photos the
+    /// property has *at generation time* and are never touched again on
+    /// their own. A property marketed before any photo was uploaded (or
+    /// whose cover/photo set later changed) kept serving its original
+    /// render forever - e.g. a poster with the correct price/BHK/location
+    /// text but an empty gradient background, because no photo existed yet
+    /// when "Market This Property" first ran. PropertyMarketingContentService
+    /// .GenerateAsync already skips regenerating any asset that's
+    /// Status == Completed (a real, deliberate optimization - see its own
+    /// remarks) - so the fix is simply to stop calling an image-dependent
+    /// asset "Completed" once the photos it was rendered from are no longer
+    /// the property's current photos. Resetting it to Queued here makes the
+    /// next "Market This Property"/Regenerate call naturally pick it back
+    /// up and re-render it with the real, current photo(s) - no separate
+    /// regeneration mechanism needed. Text-only assets (Description,
+    /// InstagramCaption, etc.) never depend on a photo, so they're
+    /// deliberately left untouched.
+    /// </summary>
+    private static readonly MarketingAssetType[] ImageDependentAssetTypes =
+    {
+        MarketingAssetType.Poster,
+        MarketingAssetType.CarouselImages,
+        MarketingAssetType.Brochure,
+        MarketingAssetType.ReelVideo,
+    };
+
+    private async Task InvalidateImageDependentAssetsAsync(Guid propertyId, CancellationToken ct)
+    {
+        var affected = await _db.MarketingAssets
+            .Include(a => a.Items)
+            .Where(a => a.PropertyId == propertyId
+                && ImageDependentAssetTypes.Contains(a.AssetType)
+                && a.Status == MarketingAssetStatus.Completed)
+            .ToListAsync(ct);
+
+        if (affected.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var asset in affected)
+        {
+            asset.Status = MarketingAssetStatus.Queued;
+            asset.FileUrl = null;
+            asset.FileStorageKey = null;
+            asset.ErrorMessage = null;
+            asset.Items.Clear();
+        }
+
+        await _db.SaveChangesAsync(ct);
     }
 
     public async Task<Result<PropertyImageDto>> EnhanceAsync(Guid organizationId, Guid propertyId, Guid imageId, CancellationToken ct = default)

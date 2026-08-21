@@ -230,7 +230,7 @@ public class MockAiContentService : IAiContentService
     private static string Headline(PropertyContentContext context, ContentLanguage language)
     {
         var propertyType = PropertyPhrases.PropertyType(context.PropertyType, language);
-        if (context.Bhk is not { } bhk)
+        if (context.EffectiveBhk is not { } bhk)
         {
             return propertyType;
         }
@@ -251,7 +251,7 @@ public class MockAiContentService : IAiContentService
     };
 
     private static string FormatArea(PropertyContentContext context, ContentLanguage language) =>
-        $"{context.Area:0.##} {PropertyPhrases.AreaUnit(context.AreaUnit, language)}";
+        PropertyAreaFormatter.Format(context.Area, PropertyPhrases.AreaUnit(context.AreaUnit, language));
 
     private static string JoinList(IReadOnlyList<string> items, ContentLanguage language)
     {

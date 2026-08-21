@@ -96,7 +96,7 @@ public class BrochureRenderingService : IBrochureRenderingService
             var transactionLabel = PropertyPhrases.TransactionVerb(context.TransactionType, language);
             y = DrawText(gfx, transactionLabel, language, 12, Color.ParseHex("#c2410c"), PageMargin, y, maxWidth) + 8;
 
-            var headline = context.Bhk is { } bhk
+            var headline = context.EffectiveBhk is { } bhk
                 ? $"{bhk} {PropertyPhrases.Bhk(language)} {PropertyPhrases.PropertyType(context.PropertyType, language)}"
                 : PropertyPhrases.PropertyType(context.PropertyType, language);
             y = DrawText(gfx, headline, language, 22, Color.Black, PageMargin, y, maxWidth) + 8;
@@ -120,9 +120,9 @@ public class BrochureRenderingService : IBrochureRenderingService
 
             var rows = new List<string>
             {
-                $"{PropertyPhrases.AreaLabel(language)}: {context.Area:0.##} {PropertyPhrases.AreaUnit(context.AreaUnit, language)}",
+                $"{PropertyPhrases.AreaLabel(language)}: {PropertyAreaFormatter.Format(context.Area, PropertyPhrases.AreaUnit(context.AreaUnit, language))}",
             };
-            if (context.Bhk is { } bhkValue)
+            if (context.EffectiveBhk is { } bhkValue)
             {
                 rows.Add($"{PropertyPhrases.Bhk(language)}: {bhkValue}");
             }

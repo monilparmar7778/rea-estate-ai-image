@@ -195,7 +195,7 @@ public class GeminiAiContentService : IAiContentService
             $"- Transaction type: {context.TransactionType}",
         };
 
-        if (context.Bhk is { } bhk) lines.Add($"- BHK: {bhk}");
+        if (context.EffectiveBhk is { } bhk) lines.Add($"- BHK: {bhk}");
         lines.Add($"- Price: {Domain.Common.IndianCurrencyFormatter.Format(context.Price)}");
         lines.Add($"- Area: {context.Area} {context.AreaUnit}");
         lines.Add($"- Locality: {context.Locality}");
