@@ -101,6 +101,37 @@ public class PropertiesControllerTests : IClassFixture<CustomWebApplicationFacto
     }
 
     [Fact]
+    public async Task Create_WithARealPossessionDate_ReturnsCreatedProperty_AndPersistsIt()
+    {
+        // Regression test for a real, live production bug: every other
+        // test/seed in this suite passes PossessionDate: null, so this
+        // exact path - a real value, exactly as a real client sends one
+        // (System.Text.Json deserializes a bare "2026-08-20" JSON date
+        // string into a DateTime with Kind=Unspecified, same as
+        // `new DateTime(2026, 8, 20)`'s own default Kind here) - was
+        // never actually exercised until it broke in production with a
+        // 500: Npgsql refuses to write a Kind=Unspecified DateTime to a
+        // "timestamp with time zone" column. Fixed by mapping
+        // PossessionDate to Postgres's real "date" type instead (see
+        // PropertyConfiguration.cs) - a calendar date has no
+        // timezone/Kind concept at all, so this is the correct fix, not
+        // a workaround.
+        var (client, _) = await RegisterAgencyAsync("Ahmedabad Property Solutions");
+        var possessionDate = new DateTime(2026, 8, 20);
+
+        var response = await PostPropertyAsync(client, SampleAhmedabadFlat() with { PossessionDate = possessionDate });
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        var created = await response.Content.ReadFromJsonAsync<PropertyDto>(JsonOptions);
+        created!.PossessionDate.Should().Be(possessionDate);
+
+        // Re-fetch to prove it was actually persisted, not just echoed
+        // back from the unsaved request.
+        var fetched = await client.GetFromJsonAsync<PropertyDto>($"/api/properties/{created.Id}", JsonOptions);
+        fetched!.PossessionDate.Should().Be(possessionDate);
+    }
+
+    [Fact]
     public async Task Create_WithInvalidData_ReturnsBadRequest()
     {
         var (client, _) = await RegisterAgencyAsync("Ahmedabad Property Solutions");

@@ -710,7 +710,7 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer");
 
                     b.Property<DateTime?>("PossessionDate")
-                        .HasColumnType("timestamp with time zone");
+                        .HasColumnType("date");
 
                     b.Property<decimal>("Price")
                         .HasColumnType("numeric(14,2)");
