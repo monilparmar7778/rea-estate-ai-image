@@ -6,8 +6,28 @@
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <style>
+    .rea-boot-loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #64748b;
+      font-size: 0.9rem;
+    }
+  </style>
 </head>
 <body>
-  <app-root></app-root>
+  <!--
+    Real content, not a spinner-only placeholder: while Angular's JS bundle
+    is still loading/executing, the browser/WebView renders this light-DOM
+    fallback as-is. AuthService.initialize() (see app.config.ts's
+    provideAppInitializer) then blocks the router's first navigation until
+    the persisted session has actually been checked, so <app-root> only ever
+    replaces this with Dashboard or Login directly - never a Login flash
+    first.
+  -->
+  <app-root><div class="rea-boot-loading">Restoring session&hellip;</div></app-root>
 </body>
 </html>

@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
 import { adminGuard } from './core/guards/admin.guard';
+import { guestGuard } from './core/guards/guest.guard';
 
 // Phase 36 ("UI/UX Final Polish"): a `title` on each route - Angular
 // Router's default TitleStrategy applies these to document.title
@@ -18,11 +19,13 @@ export const routes: Routes = [
   {
     path: 'login',
     title: `Log In - ${BRAND}`,
+    canActivate: [guestGuard],
     loadComponent: () => import('./features/auth/login/login.component').then((m) => m.LoginComponent),
   },
   {
     path: 'register',
     title: `Create Your Workspace - ${BRAND}`,
+    canActivate: [guestGuard],
     loadComponent: () => import('./features/auth/register/register.component').then((m) => m.RegisterComponent),
   },
   {

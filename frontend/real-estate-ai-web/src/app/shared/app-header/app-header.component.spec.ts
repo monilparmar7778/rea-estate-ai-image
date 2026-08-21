@@ -2,7 +2,10 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
+import { Preferences } from '@capacitor/preferences';
+import { SecureStorage } from '@aparajita/capacitor-secure-storage';
 import { AppHeaderComponent } from './app-header.component';
+import { AuthService } from '../../core/services/auth.service';
 
 const USER_KEY = 'rea_user';
 
@@ -20,21 +23,31 @@ describe('AppHeaderComponent', () => {
     localStorage.clear();
   });
 
-  function createAuthenticated() {
-    localStorage.setItem(USER_KEY, JSON.stringify(STORED_USER));
-    localStorage.setItem('rea_access_token', 'fake-token');
+  // Seeds a real persisted session through the same storage AuthService
+  // itself reads/writes (see auth.service.ts), then runs the same
+  // initialize() the real app runs at startup - not a shortcut around it -
+  // so this test exercises the actual restoration path, not an assumption
+  // about it. A far-future expiry avoids an unrelated /auth/refresh call.
+  async function createAuthenticated() {
+    await Promise.all([
+      SecureStorage.setItem('rea_access_token', 'fake-token'),
+      SecureStorage.setItem('rea_refresh_token', 'fake-refresh-token'),
+      SecureStorage.setItem('rea_access_token_expires_at', new Date(Date.now() + 3_600_000).toISOString()),
+      Preferences.set({ key: USER_KEY, value: JSON.stringify(STORED_USER) }),
+    ]);
 
     TestBed.configureTestingModule({
       imports: [AppHeaderComponent],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
 
+    await TestBed.inject(AuthService).initialize();
     fixture = TestBed.createComponent(AppHeaderComponent);
     httpMock = TestBed.inject(HttpTestingController);
   }
 
-  it('shows the real credit balance once /api/credits responds', () => {
-    createAuthenticated();
+  it('shows the real credit balance once /api/credits responds', async () => {
+    await createAuthenticated();
     fixture.detectChanges();
 
     httpMock.expectOne((r) => r.url.endsWith('/credits')).flush({
@@ -69,8 +82,8 @@ describe('AppHeaderComponent', () => {
     expect(fixture.nativeElement.textContent).not.toContain('💳');
   });
 
-  it('Phase 28: the mobile nav panel is closed by default and opens on toggle, giving a phone-width viewport a real way to navigate', () => {
-    createAuthenticated();
+  it('Phase 28: the mobile nav panel is closed by default and opens on toggle, giving a phone-width viewport a real way to navigate', async () => {
+    await createAuthenticated();
     fixture.detectChanges();
     httpMock.expectOne((r) => r.url.endsWith('/credits')).flush({
       organizationId: 'org-1', balance: 100, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
