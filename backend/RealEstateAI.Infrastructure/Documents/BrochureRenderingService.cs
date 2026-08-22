@@ -59,10 +59,11 @@ public class BrochureRenderingService : IBrochureRenderingService
         string? description,
         string organizationName,
         ContentLanguage language,
-        Stream? coverPhotoContent,
+        IReadOnlyList<Stream> photoContents,
         CancellationToken ct = default)
     {
         using var doc = new PdfDocument();
+        var coverPhotoContent = photoContents.Count > 0 ? photoContents[0] : null;
 
         // --- Page 1: cover ---
         var cover = doc.AddPage();
@@ -168,6 +169,48 @@ public class BrochureRenderingService : IBrochureRenderingService
 
             var footerY = details.Height.Point - PageMargin;
             DrawText(gfx, $"{PropertyPhrases.ListedByLabel(language)} {organizationName}", language, 10, Color.Gray, PageMargin, footerY, maxWidth);
+        }
+
+        // --- Page 3: photo gallery - real additional photos only, never
+        // fabricated, and never rendered at all when there's nothing
+        // beyond the cover (a genuinely single-photo or photo-less
+        // property gets a real, honest 2-page brochure, not a padded one). ---
+        var galleryPhotos = photoContents.Skip(1).Take(4).ToList();
+        if (galleryPhotos.Count > 0)
+        {
+            var gallery = doc.AddPage();
+            using var gfx = XGraphics.FromPdfPage(gallery);
+            var width = gallery.Width.Point;
+            var maxWidth = width - PageMargin * 2;
+            var y = PageMargin;
+
+            y = DrawText(gfx, PropertyPhrases.GalleryLabel(language), language, 15, Color.Black, PageMargin, y, maxWidth) + 14;
+
+            const double gap = 12;
+            var cellWidth = (maxWidth - gap) / 2;
+            var cellHeight = 170.0;
+            for (var i = 0; i < galleryPhotos.Count; i++)
+            {
+                var col = i % 2;
+                var row = i / 2;
+                var cellX = PageMargin + col * (cellWidth + gap);
+                var cellY = y + row * (cellHeight + gap);
+
+                var jpegBytes = await NormalizeToJpegAsync(galleryPhotos[i], ct);
+                if (jpegBytes is not null)
+                {
+                    using var ms = new MemoryStream(jpegBytes);
+                    var image = XImage.FromStream(ms);
+                    gfx.DrawImage(image, cellX, cellY, cellWidth, cellHeight);
+                }
+                else
+                {
+                    // One photo failing to decode loses just its own cell,
+                    // never the whole gallery page - same resilience rule
+                    // as CarouselRenderingService's per-slide fallback.
+                    DrawGradientBlock(gfx, cellX, cellY, cellWidth, cellHeight);
+                }
+            }
         }
 
         using var output = new MemoryStream();

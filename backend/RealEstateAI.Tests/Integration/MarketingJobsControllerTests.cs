@@ -71,11 +71,19 @@ public class MarketingJobsControllerTests : IClassFixture<CustomWebApplicationFa
 
     private static async Task<MarketingJobDto> WaitForTerminalStatusAsync(HttpClient client, Guid jobId, TimeSpan? timeout = null)
     {
-        // Default raised from 10s (Phase 7) - "Market This Property" now
-        // includes a real ffmpeg video encode per language (Phase 12), and
-        // most tests here request the default 3 languages, so 3 real
-        // encodes plus everything else can take real wall-clock time.
-        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(60));
+        // Default raised from 10s (Phase 7) to 60s, then to 180s: the reel
+        // renderer was rebuilt to always produce a real 15-30s video (5
+        // scenes with genuine Ken Burns zoompan motion + per-scene text
+        // overlays + crossfades) instead of one scene per photo, which
+        // could be as short as ~3.5s - a real, measured 60-second timeout
+        // was no longer enough once every test's reel encode legitimately
+        // takes longer, confirmed by 4 tests failing with exactly this
+        // TimeoutException the run immediately after that change (all at
+        // 60s+overhead, never earlier - a genuine capacity issue, not a
+        // hang). Most tests here request the default 3 languages, so 3
+        // real, longer encodes plus everything else can take real
+        // wall-clock time on constrained hardware.
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(180));
         while (DateTime.UtcNow < deadline)
         {
             var response = await client.GetAsync($"/api/marketing-jobs/{jobId}");

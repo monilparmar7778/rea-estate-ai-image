@@ -609,11 +609,14 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
     /// <summary>
     /// Renders the brochure PDF and saves it via IFileStorageService,
     /// pointing FileUrl at the result - same single-file pattern as
-    /// RenderPosterAsync. Uses Property.Description (the agent's own
-    /// free-text field) directly rather than the AI-generated Description
-    /// asset, so this has no ordering dependency on another asset having
-    /// already been generated this call - same self-contained design as
-    /// every other renderer in this service.
+    /// RenderPosterAsync. Opens every available photo (cover first, then
+    /// the rest in display order - the gallery page, if any), same as
+    /// RenderCarouselImagesAsync/RenderReelVideoAsync. Uses
+    /// Property.Description (the agent's own free-text field) directly
+    /// rather than the AI-generated Description asset, so this has no
+    /// ordering dependency on another asset having already been generated
+    /// this call - same self-contained design as every other renderer in
+    /// this service.
     /// </summary>
     private async Task RenderBrochureAsync(MarketingAsset asset, PropertyContentContext context, Property property, CancellationToken ct)
     {
@@ -626,30 +629,27 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
         }
 
         var stopwatch = Stopwatch.StartNew();
+        var openedStreams = new List<Stream>();
         try
         {
+            // Cover photo first (page 1), then every other photo in
+            // display order (the gallery page, if any) - same "cover
+            // first, then display order" convention RenderCarouselImagesAsync
+            // already establishes.
             var cover = property.Images.FirstOrDefault(i => i.IsCover) ?? property.Images.MinBy(i => i.DisplayOrder);
+            var orderedImages = (cover is null
+                ? property.Images.OrderBy(i => i.DisplayOrder)
+                : new[] { cover }.Concat(property.Images.Where(i => i.Id != cover.Id).OrderBy(i => i.DisplayOrder)))
+                .ToList();
 
-            Stream? coverStream = null;
-            if (cover is not null)
+            foreach (var image in orderedImages)
             {
-                var storageKey = cover.ProcessedStorageKey ?? cover.StorageKey;
-                coverStream = await _fileStorage.OpenReadAsync(storageKey, ct);
+                var storageKey = image.ProcessedStorageKey ?? image.StorageKey;
+                openedStreams.Add(await _fileStorage.OpenReadAsync(storageKey, ct));
             }
 
-            byte[] pdfBytes;
-            try
-            {
-                pdfBytes = await _brochureRenderer.RenderAsync(
-                    context, property.Description, property.Organization.Name, asset.Language, coverStream, ct);
-            }
-            finally
-            {
-                if (coverStream is not null)
-                {
-                    await coverStream.DisposeAsync();
-                }
-            }
+            var pdfBytes = await _brochureRenderer.RenderAsync(
+                context, property.Description, property.Organization.Name, asset.Language, openedStreams, ct);
 
             await using var contentStream = new MemoryStream(pdfBytes);
             var stored = await _fileStorage.SaveAsync(contentStream, "brochure", "application/pdf", ct);
@@ -668,6 +668,13 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
             asset.ErrorMessage = GenericBrochureFailureMessage;
 
             await RefundIfReservedAsync(asset, reservationKey, InternalProvider, "PDFsharp", stopwatch.ElapsedMilliseconds, GenericBrochureFailureMessage, ct);
+        }
+        finally
+        {
+            foreach (var stream in openedStreams)
+            {
+                await stream.DisposeAsync();
+            }
         }
     }
 
@@ -701,7 +708,7 @@ public class PropertyMarketingContentService : IPropertyMarketingContentService
                 openedStreams.Add(await _fileStorage.OpenReadAsync(storageKey, ct));
             }
 
-            var rendered = await _reelRenderer.RenderAsync(context, asset.Language, openedStreams, ct);
+            var rendered = await _reelRenderer.RenderAsync(context, property.Organization.Name, asset.Language, openedStreams, ct);
 
             await using var contentStream = new MemoryStream(rendered.Content);
             var stored = await _fileStorage.SaveAsync(contentStream, "reel", rendered.ContentType, ct);

@@ -25,5 +25,5 @@ public interface IReelRenderingService
     /// than failing the whole reel.
     /// </param>
     Task<ReelRenderResult> RenderAsync(
-        PropertyContentContext context, ContentLanguage language, IReadOnlyList<Stream> photoContents, CancellationToken ct = default);
+        PropertyContentContext context, string organizationName, ContentLanguage language, IReadOnlyList<Stream> photoContents, CancellationToken ct = default);
 }

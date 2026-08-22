@@ -15,17 +15,27 @@ namespace RealEstateAI.Infrastructure.Images;
 /// <summary>
 /// Renders a fixed 5-slide Instagram carousel (square, 1080x1080 - the
 /// standard Instagram carousel format, deliberately different from
-/// Poster's 4:5 portrait). Slides cycle through the property's available
-/// photos (best-available/enhanced preferred, in display order) as
-/// backgrounds where a photo makes sense, falling back to a real rendered
-/// gradient for any slide without one - same fallback rule as
-/// PosterRenderingService, applied per-slide here since a carousel can
-/// need up to 4 photos while a property might have 0-1.
+/// Poster's 4:5 portrait): hero, price+area, key features, location+
+/// amenities, then a CTA close. Slides cycle through the property's
+/// available photos (best-available/enhanced preferred, in display order)
+/// as backgrounds - a property with fewer photos than slides reuses them
+/// rather than leaving later slides on the plain gradient fallback (a real
+/// bug found and fixed alongside the identical one in ReelRenderingService:
+/// previously slide N only ever got photo[N], so a 1-photo property showed
+/// its real photo on slide 1 and a bare gradient on slides 2-4). A
+/// genuinely photo-less property still gets a real rendered gradient on
+/// every slide, same fallback rule as PosterRenderingService.
 /// </summary>
 public class CarouselRenderingService : ICarouselRenderingService
 {
     private const int Size = 1080;
-    private const int MaxLineLength = 46;
+
+    // Real bug found and fixed: 46 was tight enough that a genuinely
+    // common features line ("2 BHK · 2 Bedrooms · 2 Bathrooms · 1 Parking")
+    // got hard-truncated mid-word ("...1 Pa…") even though bigText already
+    // wraps onto a second line with real room to spare - raised so text
+    // wraps naturally instead of getting cut off.
+    private const int MaxLineLength = 90;
 
     public async Task<IReadOnlyList<CarouselSlideResult>> RenderAsync(
         PropertyContentContext context, ContentLanguage language, IReadOnlyList<Stream> photoContents, CancellationToken ct = default)
@@ -40,47 +50,66 @@ public class CarouselRenderingService : ICarouselRenderingService
         var price = IndianCurrencyFormatter.Format(context.Price);
         var areaLabel = PropertyPhrases.AreaUnit(context.AreaUnit, language);
         var location = Truncate($"{context.Locality}, {context.City}", MaxLineLength);
+        var featuresLine = BuildFeaturesLine(context, language);
         var amenitiesLine = context.Amenities.Count > 0
             ? Truncate($"{PropertyPhrases.AmenitiesLabel(language)}: {string.Join(", ", context.Amenities.Take(4))}", MaxLineLength)
             : null;
 
-        // Slide 1: hero - headline + transaction badge, photo[0] if available.
+        // Slide 1: hero - headline + transaction badge.
         slides.Add(await RenderSlideAsync(
-            photoContents.ElementAtOrDefault(0), scriptFamily,
+            PhotoAt(photoContents, 0), scriptFamily,
             topBadge: transactionLabel,
             bigText: headline,
             smallText: null, ct));
 
-        // Slide 2: price, photo[1] if available.
+        // Slide 2: price + area.
         slides.Add(await RenderSlideAsync(
-            photoContents.ElementAtOrDefault(1), scriptFamily,
+            PhotoAt(photoContents, 1), scriptFamily,
             topBadge: null,
             bigText: price,
             smallText: PropertyAreaFormatter.Format(context.Area, areaLabel), ct));
 
-        // Slide 3: location, photo[2] if available.
+        // Slide 3: key features - BHK/bedrooms/bathrooms/parking, only the
+        // real ones the agent entered.
         slides.Add(await RenderSlideAsync(
-            photoContents.ElementAtOrDefault(2), scriptFamily,
+            PhotoAt(photoContents, 2), scriptFamily,
+            topBadge: null,
+            bigText: featuresLine ?? PropertyAreaFormatter.Format(context.Area, areaLabel),
+            smallText: null, ct));
+
+        // Slide 4: location + amenities (if any).
+        slides.Add(await RenderSlideAsync(
+            PhotoAt(photoContents, 3), scriptFamily,
             topBadge: null,
             bigText: location,
-            smallText: null, ct));
+            smallText: amenitiesLine, ct));
 
-        // Slide 4: amenities if any, else another view of the property.
+        // Slide 5: CTA close, still a real property photo (cycled, same as
+        // every other slide) rather than a bare gradient - the closing
+        // slide is still a marketing creative, not a plain end card.
         slides.Add(await RenderSlideAsync(
-            photoContents.ElementAtOrDefault(3), scriptFamily,
-            topBadge: null,
-            bigText: amenitiesLine ?? headline,
-            smallText: null, ct));
-
-        // Slide 5: always a solid brand-color closing/CTA slide - deliberately
-        // no photo, a clean consistent close matches how real carousel posts end.
-        slides.Add(await RenderSlideAsync(
-            null, scriptFamily,
+            PhotoAt(photoContents, 4), scriptFamily,
             topBadge: null,
             bigText: PropertyPhrases.SiteVisitCta(language),
             smallText: price, ct));
 
         return slides;
+    }
+
+    /// <summary>Cycles through the available photos rather than a flat index - see class remarks.</summary>
+    private static Stream? PhotoAt(IReadOnlyList<Stream> photoContents, int slideIndex) =>
+        photoContents.Count > 0 ? photoContents[slideIndex % photoContents.Count] : null;
+
+    /// <summary>"3 BHK · 2 Bathrooms · 1 Parking" - only the facts actually on file. Null when none apply (e.g. a Plot).</summary>
+    private static string? BuildFeaturesLine(PropertyContentContext context, ContentLanguage language)
+    {
+        var parts = new List<string>();
+        if (context.EffectiveBhk is { } bhk) parts.Add($"{bhk} {PropertyPhrases.Bhk(language)}");
+        if (context.Bedrooms is { } bedrooms) parts.Add($"{bedrooms} {PropertyPhrases.BedroomsLabel(language)}");
+        if (context.Bathrooms is { } bathrooms) parts.Add($"{bathrooms} {PropertyPhrases.BathroomsLabel(language)}");
+        if (context.Parking is { } parking) parts.Add($"{parking} {PropertyPhrases.ParkingLabel(language)}");
+
+        return parts.Count > 0 ? Truncate(string.Join("  ·  ", parts), MaxLineLength) : null;
     }
 
     private static async Task<CarouselSlideResult> RenderSlideAsync(
@@ -93,6 +122,17 @@ public class CarouselRenderingService : ICarouselRenderingService
         {
             try
             {
+                // A property with fewer photos than slides reuses the same
+                // Stream object across multiple calls here (see PhotoAt) -
+                // rewind it every time, not just the first, since every
+                // caller in this codebase hands back a fully-buffered
+                // MemoryStream (see IFileStorageService.OpenReadAsync's
+                // implementations), which is always seekable.
+                if (photoContent.CanSeek)
+                {
+                    photoContent.Position = 0;
+                }
+
                 using var photo = await Image.LoadAsync<Rgba32>(photoContent, ct);
                 photo.Mutate(x => x.Resize(new ResizeOptions { Size = new Size(Size, Size), Mode = ResizeMode.Crop }));
                 canvas.Mutate(x => x.DrawImage(photo, 1f));

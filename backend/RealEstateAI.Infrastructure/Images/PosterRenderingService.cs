@@ -15,19 +15,24 @@ namespace RealEstateAI.Infrastructure.Images;
 /// <summary>
 /// Renders a 1080x1350 (4:5, Instagram-portrait-friendly) poster: the
 /// property's cover photo (or a plain gradient if none exists yet) with a
-/// bottom gradient overlay and a price/BHK/location text block. Real image
-/// composition (SixLabors.ImageSharp.Drawing), not a mockup or placeholder -
-/// every pixel is actually rendered. Reuses PropertyPhrases (the same
-/// per-language vocabulary MockAiContentService draws from) for
-/// PropertyType/TransactionVerb/AreaUnit labels, so a poster's Gujarati/
-/// Hindi text is the same vetted phrasing already used everywhere else in
-/// the product, not a second, divergent translation source.
+/// bottom gradient overlay and a full real-estate-ad info block - badge,
+/// headline, price, key numbers (bedrooms/bathrooms/parking - only the
+/// ones the agent actually entered), location, and RERA/builder when
+/// provided. Real image composition (SixLabors.ImageSharp.Drawing), not a
+/// mockup or placeholder - every pixel is actually rendered. Reuses
+/// PropertyPhrases (the same per-language vocabulary MockAiContentService
+/// draws from) for every label, so a poster's Gujarati/Hindi text is the
+/// same vetted phrasing already used everywhere else in the product, not a
+/// second, divergent translation source. No emoji anywhere - the bundled
+/// fonts (see PosterFonts) are not guaranteed to carry emoji glyphs, and an
+/// unsupported codepoint renders as a broken box, which is worse than no
+/// icon at all.
 /// </summary>
 public class PosterRenderingService : IPosterRenderingService
 {
     private const int Width = 1080;
     private const int Height = 1350;
-    private const int MaxDetailLineLength = 60;
+    private const int MaxLineLength = 60;
 
     public async Task<PosterRenderResult> RenderAsync(
         PropertyContentContext context, ContentLanguage language, Stream? coverPhotoContent, CancellationToken ct = default)
@@ -57,19 +62,24 @@ public class PosterRenderingService : IPosterRenderingService
         }
 
         // Bottom gradient overlay so white text stays legible over a
-        // busy/light photo.
+        // busy/light photo. Starts higher up than a simple 2-line poster
+        // would need, since the full info block below (headline, price,
+        // key numbers, location, optional RERA/builder line) needs real
+        // contrast the whole way down.
         canvas.Mutate(x => x.Fill(
             new LinearGradientBrush(
-                new PointF(0, Height * 0.42f), new PointF(0, Height), GradientRepetitionMode.None,
+                new PointF(0, Height * 0.34f), new PointF(0, Height), GradientRepetitionMode.None,
                 new ColorStop(0f, Color.Black.WithAlpha(0f)),
-                new ColorStop(1f, Color.Black.WithAlpha(0.82f))),
+                new ColorStop(1f, Color.Black.WithAlpha(0.85f))),
             new RectangleF(0, 0, Width, Height)));
 
         var scriptFamily = PosterFonts.FamilyFor(language);
         var badgeFont = scriptFamily.CreateFont(30, FontStyle.Bold);
-        var headlineFont = scriptFamily.CreateFont(50, FontStyle.Bold);
-        var priceFont = PosterFonts.Latin.CreateFont(68, FontStyle.Bold); // currency formatting is Latin/digits regardless of language - see IndianCurrencyFormatter
-        var detailFont = scriptFamily.CreateFont(32, FontStyle.Regular);
+        var reraFont = scriptFamily.CreateFont(24, FontStyle.Regular);
+        var headlineFont = scriptFamily.CreateFont(46, FontStyle.Bold);
+        var priceFont = PosterFonts.Latin.CreateFont(62, FontStyle.Bold); // currency formatting is Latin/digits regardless of language - see IndianCurrencyFormatter
+        var featuresFont = scriptFamily.CreateFont(30, FontStyle.Regular);
+        var detailFont = scriptFamily.CreateFont(30, FontStyle.Regular);
 
         var transactionLabel = PropertyPhrases.TransactionVerb(context.TransactionType, language);
         var headline = context.EffectiveBhk is { } bhk
@@ -77,24 +87,70 @@ public class PosterRenderingService : IPosterRenderingService
             : PropertyPhrases.PropertyType(context.PropertyType, language);
         var price = IndianCurrencyFormatter.Format(context.Price);
         var areaLabel = PropertyPhrases.AreaUnit(context.AreaUnit, language);
-        var detailLine = Truncate($"{context.Locality}, {context.City} - {PropertyAreaFormatter.Format(context.Area, areaLabel)}", MaxDetailLineLength);
+        var detailLine = Truncate($"{context.Locality}, {context.City} - {PropertyAreaFormatter.Format(context.Area, areaLabel)}", MaxLineLength);
+        var featuresLine = BuildFeaturesLine(context, language);
+        var reraLine = BuildReraLine(context, language);
 
         var badgeWidth = MeasureTextWidth(transactionLabel, badgeFont) + 40;
         var badgeRect = new SixLabors.ImageSharp.Drawing.RectangularPolygon(40, 40, badgeWidth, 56);
 
         canvas.Mutate(x => x
             .Fill(Color.ParseHex("#c2410c"), badgeRect)
-            .DrawText(transactionLabel, badgeFont, Color.White, new PointF(60, 56))
-            .DrawText(new RichTextOptions(headlineFont) { Origin = new PointF(48, Height - 260), WrappingLength = Width - 96 },
+            .DrawText(transactionLabel, badgeFont, Color.White, new PointF(60, 56)));
+
+        if (reraLine is not null)
+        {
+            canvas.Mutate(x => x.DrawText(
+                new RichTextOptions(reraFont) { Origin = new PointF(48, Height - 335), WrappingLength = Width - 96 },
+                reraLine, Color.ParseHex("#cbd5e1")));
+        }
+
+        canvas.Mutate(x => x
+            .DrawText(new RichTextOptions(headlineFont) { Origin = new PointF(48, Height - 295), WrappingLength = Width - 96 },
                 headline, Color.White)
-            .DrawText(price, priceFont, Color.ParseHex("#fde68a"), new PointF(48, Height - 190))
-            .DrawText(new RichTextOptions(detailFont) { Origin = new PointF(48, Height - 90), WrappingLength = Width - 96 },
-                detailLine, Color.White));
+            .DrawText(price, priceFont, Color.ParseHex("#fde68a"), new PointF(48, Height - 220)));
+
+        if (featuresLine is not null)
+        {
+            canvas.Mutate(x => x.DrawText(
+                new RichTextOptions(featuresFont) { Origin = new PointF(48, Height - 130), WrappingLength = Width - 96 },
+                featuresLine, Color.White));
+        }
+
+        canvas.Mutate(x => x.DrawText(
+            new RichTextOptions(detailFont) { Origin = new PointF(48, Height - 85), WrappingLength = Width - 96 },
+            detailLine, Color.ParseHex("#e2e8f0")));
 
         using var output = new MemoryStream();
         await canvas.SaveAsJpegAsync(output, new JpegEncoder { Quality = 90 }, ct);
 
         return new PosterRenderResult(output.ToArray(), "image/jpeg");
+    }
+
+    /// <summary>
+    /// "2 Bedrooms · 2 Bathrooms · 1 Parking" - only the numbers the agent
+    /// actually entered, in the same "never invent a fact" spirit as every
+    /// other piece of text on this poster. Null (line omitted entirely)
+    /// when none of the three were provided, e.g. a Plot/Land listing.
+    /// </summary>
+    private static string? BuildFeaturesLine(PropertyContentContext context, ContentLanguage language)
+    {
+        var parts = new List<string>();
+        if (context.Bedrooms is { } bedrooms) parts.Add($"{bedrooms} {PropertyPhrases.BedroomsLabel(language)}");
+        if (context.Bathrooms is { } bathrooms) parts.Add($"{bathrooms} {PropertyPhrases.BathroomsLabel(language)}");
+        if (context.Parking is { } parking) parts.Add($"{parking} {PropertyPhrases.ParkingLabel(language)}");
+
+        return parts.Count > 0 ? Truncate(string.Join("  ·  ", parts), MaxLineLength) : null;
+    }
+
+    /// <summary>"RERA No. GJ/RERA/AHD/1234 · Builder: Shree Builders" - only shown when at least one is on file.</summary>
+    private static string? BuildReraLine(PropertyContentContext context, ContentLanguage language)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(context.ReraNumber)) parts.Add($"{PropertyPhrases.ReraLabel(language)} {context.ReraNumber}");
+        if (!string.IsNullOrWhiteSpace(context.BuilderName)) parts.Add($"{PropertyPhrases.BuilderLabel(language)}: {context.BuilderName}");
+
+        return parts.Count > 0 ? Truncate(string.Join("  ·  ", parts), MaxLineLength) : null;
     }
 
     private static float MeasureTextWidth(string text, Font font) =>

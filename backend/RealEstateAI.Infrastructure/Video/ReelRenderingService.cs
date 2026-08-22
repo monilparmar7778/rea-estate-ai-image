@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using RealEstateAI.Application.Common.Interfaces;
 using RealEstateAI.Application.Features.Content;
@@ -17,13 +18,29 @@ namespace RealEstateAI.Infrastructure.Video;
 
 /// <summary>
 /// Renders a real 1080x1920 MP4 by shelling out to the system `ffmpeg`
-/// binary - a photo slideshow (crossfade transitions between scenes) with
-/// a price/BHK/location text overlay (rendered via the same ImageSharp/
-/// SixLabors.Fonts pipeline already verified correct for Poster/
-/// CarouselImages/Brochure, then composited via ffmpeg's `overlay` filter -
-/// ffmpeg's own `drawtext` filter has the same lack-of-complex-script-
-/// shaping problem PDFsharp's DrawString had, see docs/AI.md's "Brochure
-/// PDF"; using the already-solved renderer avoids repeating that bug here).
+/// binary - a professional property-marketing reel: a fixed number of
+/// scenes (TargetSceneCount), each with a real Ken Burns pan/zoom (ffmpeg's
+/// `zoompan` filter, applied to a single static photo - never a fabricated
+/// frame) and its own fact-specific text overlay (rendered via the same
+/// ImageSharp/SixLabors.Fonts pipeline already verified correct for
+/// Poster/CarouselImages/Brochure, then composited via ffmpeg's `overlay`
+/// filter - ffmpeg's own `drawtext` filter has the same lack-of-complex-
+/// script-shaping problem PDFsharp's DrawString had, see docs/AI.md's
+/// "Brochure PDF"; using the already-solved renderer avoids repeating that
+/// bug here), crossfaded together.
+///
+/// Real bug found and fixed: the previous version rendered exactly one
+/// scene per uploaded photo, so a property with its single most common
+/// case - one photo - produced a 3.5-second video, nowhere near a usable
+/// reel length. TargetSceneCount is now fixed regardless of photo count;
+/// with fewer photos than scenes, photos are cycled and each repeat gets a
+/// genuinely different Ken Burns movement (see KenBurnsMoves) so a reused
+/// photo never looks identical to its own earlier appearance. A property
+/// with zero photos still gets a real single-scene video (the same
+/// deterministic gradient every other renderer falls back to, with its own
+/// gentle zoom) - honestly shorter, since Phase 11's own validation
+/// contract allows that specifically for insufficient source material,
+/// never stretched to look like it has content it doesn't.
 ///
 /// Every temp file this writes lives in its own per-call, GUID-named
 /// directory under the OS temp path, always deleted in a `finally` block
@@ -34,21 +51,29 @@ public class ReelRenderingService : IReelRenderingService
 {
     private const int Width = 1080;
     private const int Height = 1920;
-    private const double SceneDurationSeconds = 3.5;
-    private const double CrossfadeSeconds = 0.5;
-    private const int MaxScenes = 5;
-    private static readonly TimeSpan FfmpegTimeout = TimeSpan.FromSeconds(90);
+    private const int Fps = 30;
+
+    // 5 scenes * 4.2s - 4 crossfades * 0.6s = 18.6s total - comfortably
+    // inside the 15-30s target for a property with at least one photo.
+    private const int TargetSceneCount = 5;
+    private const double SceneDurationSeconds = 4.2;
+    private const double CrossfadeSeconds = 0.6;
+
+    // No photos at all: a single, genuinely shorter clip - see class remarks.
+    private const double NoPhotoSceneDurationSeconds = 6.0;
+
+    private static readonly TimeSpan FfmpegTimeout = TimeSpan.FromSeconds(150);
 
     public async Task<ReelRenderResult> RenderAsync(
-        PropertyContentContext context, ContentLanguage language, IReadOnlyList<Stream> photoContents, CancellationToken ct = default)
+        PropertyContentContext context, string organizationName, ContentLanguage language, IReadOnlyList<Stream> photoContents, CancellationToken ct = default)
     {
         var workDir = Path.Combine(Path.GetTempPath(), $"reel-{Guid.NewGuid():N}");
         Directory.CreateDirectory(workDir);
 
         try
         {
-            var sceneFiles = new List<string>();
-            foreach (var photo in photoContents.Take(MaxScenes))
+            var distinctPhotos = new List<string>();
+            foreach (var photo in photoContents)
             {
                 var jpegBytes = await NormalizeToJpegAsync(photo, ct);
                 if (jpegBytes is null)
@@ -56,26 +81,42 @@ public class ReelRenderingService : IReelRenderingService
                     continue; // one bad photo is skipped, not a failure - same resilience as CarouselImages
                 }
 
-                var scenePath = Path.Combine(workDir, $"scene{sceneFiles.Count}.jpg");
-                await File.WriteAllBytesAsync(scenePath, jpegBytes, ct);
-                sceneFiles.Add(scenePath);
+                var photoPath = Path.Combine(workDir, $"photo{distinctPhotos.Count}.jpg");
+                await File.WriteAllBytesAsync(photoPath, jpegBytes, ct);
+                distinctPhotos.Add(photoPath);
             }
 
-            if (sceneFiles.Count == 0)
+            var hasPhotos = distinctPhotos.Count > 0;
+            var sceneCount = hasPhotos ? TargetSceneCount : 1;
+            var sceneDuration = hasPhotos ? SceneDurationSeconds : NoPhotoSceneDurationSeconds;
+
+            var sceneFiles = new List<string>();
+            var overlayFiles = new List<string>();
+            for (var i = 0; i < sceneCount; i++)
             {
-                // No usable photos - a real single-scene video (gradient
-                // background), never a failure just for lacking photos,
-                // same fallback rule as Poster/CarouselImages/Brochure.
-                var gradientPath = Path.Combine(workDir, "scene0.jpg");
-                await File.WriteAllBytesAsync(gradientPath, RenderGradientBackground(), ct);
-                sceneFiles.Add(gradientPath);
-            }
+                string scenePath;
+                if (hasPhotos)
+                {
+                    // Cycle through the available photos - a property with
+                    // fewer photos than scenes reuses them, each time with a
+                    // different Ken Burns move (see BuildFfmpegArguments).
+                    scenePath = distinctPhotos[i % distinctPhotos.Count];
+                }
+                else
+                {
+                    scenePath = Path.Combine(workDir, "scene0.jpg");
+                    await File.WriteAllBytesAsync(scenePath, RenderGradientBackground(), ct);
+                }
 
-            var overlayPath = Path.Combine(workDir, "overlay.png");
-            await File.WriteAllBytesAsync(overlayPath, RenderTextOverlay(context, language), ct);
+                sceneFiles.Add(scenePath);
+
+                var overlayPath = Path.Combine(workDir, $"overlay{i}.png");
+                await File.WriteAllBytesAsync(overlayPath, RenderSceneOverlay(context, organizationName, language, i, sceneCount), ct);
+                overlayFiles.Add(overlayPath);
+            }
 
             var outputPath = Path.Combine(workDir, "output.mp4");
-            await RunFfmpegAsync(sceneFiles, overlayPath, outputPath, ct);
+            await RunFfmpegAsync(sceneFiles, overlayFiles, sceneDuration, outputPath, ct);
 
             var videoBytes = await File.ReadAllBytesAsync(outputPath, ct);
             return new ReelRenderResult(videoBytes, "video/mp4");
@@ -95,9 +136,10 @@ public class ReelRenderingService : IReelRenderingService
         }
     }
 
-    private static async Task RunFfmpegAsync(IReadOnlyList<string> sceneFiles, string overlayPath, string outputPath, CancellationToken ct)
+    private static async Task RunFfmpegAsync(
+        IReadOnlyList<string> sceneFiles, IReadOnlyList<string> overlayFiles, double sceneDuration, string outputPath, CancellationToken ct)
     {
-        var args = BuildFfmpegArguments(sceneFiles, overlayPath, outputPath);
+        var args = BuildFfmpegArguments(sceneFiles, overlayFiles, sceneDuration, outputPath);
 
         var psi = new ProcessStartInfo("ffmpeg")
         {
@@ -160,25 +202,71 @@ public class ReelRenderingService : IReelRenderingService
         }
     }
 
-    private static List<string> BuildFfmpegArguments(IReadOnlyList<string> sceneFiles, string overlayPath, string outputPath)
+    /// <summary>
+    /// Five distinct zoompan (Ken Burns) recipes - a fixed camera move keyed
+    /// by scene index, deliberately independent of which photo is shown, so
+    /// a photo repeated across multiple scenes (a property with fewer
+    /// photos than TargetSceneCount) never looks like the same static clip
+    /// twice. `z`/`x`/`y` are ffmpeg zoompan filter expressions; `d` (total
+    /// output frames for the zoom) is filled in by the caller since it
+    /// depends on the scene's actual duration/fps - see the empirically-
+    /// verified requirement that `d` must equal the real output frame
+    /// count, not a placeholder like `d=1` (which silently produces zero
+    /// visible motion - confirmed by rendering and diffing real frames
+    /// during development of this fix).
+    /// </summary>
+    private static (string Zoom, string X, string Y) KenBurnsMove(int sceneIndex)
+    {
+        return (sceneIndex % 5) switch
+        {
+            0 => ("min(zoom+0.0016,1.28)", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"), // slow zoom in, centered
+            1 => ("min(zoom+0.0016,1.28)", "0", "0"), // zoom in, anchored top-left
+            2 => ("min(zoom+0.0016,1.28)", "iw-iw/zoom", "ih-ih/zoom"), // zoom in, anchored bottom-right
+            3 => ("if(eq(on,0),1.22,max(zoom-0.0013,1.0))", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"), // slow zoom out, centered
+            _ => ("1.15", "(iw-iw/zoom)*on/119", "ih/2-(ih/zoom/2)"), // fixed zoom, pan left to right
+        };
+    }
+
+    private static List<string> BuildFfmpegArguments(
+        IReadOnlyList<string> sceneFiles, IReadOnlyList<string> overlayFiles, double sceneDuration, string outputPath)
     {
         var args = new List<string> { "-y" };
+        var frameCount = (int)Math.Round(sceneDuration * Fps);
 
         foreach (var scene in sceneFiles)
         {
-            args.AddRange(new[] { "-loop", "1", "-t", SceneDurationSeconds.ToString("0.0"), "-i", scene });
+            args.AddRange(new[] { "-loop", "1", "-t", sceneDuration.ToString("0.0", CultureInfo.InvariantCulture), "-i", scene });
         }
 
-        args.AddRange(new[] { "-i", overlayPath });
+        foreach (var overlay in overlayFiles)
+        {
+            args.AddRange(new[] { "-loop", "1", "-t", sceneDuration.ToString("0.0", CultureInfo.InvariantCulture), "-i", overlay });
+        }
+
         args.AddRange(new[] { "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100" });
 
-        var overlayInputIndex = sceneFiles.Count;
-        var audioInputIndex = sceneFiles.Count + 1;
+        var overlayInputBase = sceneFiles.Count;
+        var audioInputIndex = sceneFiles.Count * 2;
 
-        var filter = new StringBuilder();
+        // Built as a list of statements joined with ';' at the end - ffmpeg
+        // 5.x's filtergraph parser rejects a trailing ';' as an empty
+        // filter chain ("No such filter: ''" / exit code 1), confirmed by
+        // reproducing that exact failure against this deployment's real
+        // ffmpeg (5.1.9) - so statements must never be individually
+        // semicolon-terminated.
+        var statements = new List<string>();
         for (var i = 0; i < sceneFiles.Count; i++)
         {
-            filter.Append($"[{i}:v]scale={Width}:{Height}:force_original_aspect_ratio=increase,crop={Width}:{Height},fps=30,setsar=1[v{i}];");
+            var (zoom, x, y) = KenBurnsMove(i);
+            // Scale up 2x before zoompan (a documented zoompan quirk: it
+            // needs meaningful headroom above the output size to avoid
+            // visible pixelation/judder at the zoomed-in end) then crop to
+            // the exact 9:16 frame, apply the Ken Burns move, then
+            // composite that scene's own fact overlay on top.
+            statements.Add(
+                $"[{i}:v]scale={Width * 2}:{Height * 2}:force_original_aspect_ratio=increase,crop={Width * 2}:{Height * 2}," +
+                $"zoompan=z='{zoom}':x='{x}':y='{y}':d={frameCount}:s={Width}x{Height}:fps={Fps},setsar=1[base{i}]");
+            statements.Add($"[base{i}][{overlayInputBase + i}:v]overlay=0:0[v{i}]");
         }
 
         string finalVideoLabel;
@@ -191,53 +279,114 @@ public class ReelRenderingService : IReelRenderingService
             var previousLabel = "v0";
             for (var i = 1; i < sceneFiles.Count; i++)
             {
-                var offset = i * (SceneDurationSeconds - CrossfadeSeconds);
+                var offset = i * (sceneDuration - CrossfadeSeconds);
                 var mergedLabel = $"x{i}";
-                filter.Append($"[{previousLabel}][v{i}]xfade=transition=fade:duration={CrossfadeSeconds.ToString("0.0")}:offset={offset.ToString("0.0")}[{mergedLabel}];");
+                statements.Add($"[{previousLabel}][v{i}]xfade=transition=fade:duration={CrossfadeSeconds.ToString("0.0", CultureInfo.InvariantCulture)}:offset={offset.ToString("0.0", CultureInfo.InvariantCulture)}[{mergedLabel}]");
                 previousLabel = mergedLabel;
             }
 
             finalVideoLabel = previousLabel;
         }
 
-        filter.Append($"[{finalVideoLabel}][{overlayInputIndex}:v]overlay=0:0[vout]");
+        var totalDuration = sceneFiles.Count * sceneDuration - Math.Max(0, sceneFiles.Count - 1) * CrossfadeSeconds;
 
-        var totalDuration = sceneFiles.Count * SceneDurationSeconds - Math.Max(0, sceneFiles.Count - 1) * CrossfadeSeconds;
-
-        args.AddRange(new[] { "-filter_complex", filter.ToString() });
-        args.AddRange(new[] { "-map", "[vout]", "-map", $"{audioInputIndex}:a" });
+        args.AddRange(new[] { "-filter_complex", string.Join(";", statements) });
+        args.AddRange(new[] { "-map", $"[{finalVideoLabel}]", "-map", $"{audioInputIndex}:a" });
         args.AddRange(new[] { "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest" });
-        args.AddRange(new[] { "-t", totalDuration.ToString("0.0") });
+        args.AddRange(new[] { "-t", totalDuration.ToString("0.0", CultureInfo.InvariantCulture) });
         args.Add(outputPath);
 
         return args;
     }
 
-    private static byte[] RenderTextOverlay(PropertyContentContext context, ContentLanguage language)
+    /// <summary>
+    /// One scene's fact overlay - a different real fact grouping per scene
+    /// index (title/badge, then price+area, then key numbers, then
+    /// location, then a closing CTA with the agency name), cycling if there
+    /// are more scenes than fact groups. Every value comes directly from
+    /// PropertyContentContext/organizationName - nothing invented, same
+    /// factuality rule as every other renderer.
+    /// </summary>
+    private static byte[] RenderSceneOverlay(PropertyContentContext context, string organizationName, ContentLanguage language, int sceneIndex, int sceneCount)
     {
         using var overlay = new Image<Rgba32>(Width, Height);
 
         overlay.Mutate(x => x.Fill(new LinearGradientBrush(
-            new PointF(0, Height * 0.65f), new PointF(0, Height), GradientRepetitionMode.None,
+            new PointF(0, Height * 0.62f), new PointF(0, Height), GradientRepetitionMode.None,
             new ColorStop(0f, Color.Black.WithAlpha(0f)),
-            new ColorStop(1f, Color.Black.WithAlpha(0.78f))),
+            new ColorStop(1f, Color.Black.WithAlpha(0.8f))),
             new RectangleF(0, 0, Width, Height)));
 
         var scriptFamily = PosterFonts.FamilyFor(language);
-        var headlineFont = scriptFamily.CreateFont(52, FontStyle.Bold);
-        var priceFont = PosterFonts.Latin.CreateFont(68, FontStyle.Bold); // currency stays Latin/digits, same rule as Poster
+        var badgeFont = scriptFamily.CreateFont(28, FontStyle.Bold);
+        var headlineFont = scriptFamily.CreateFont(50, FontStyle.Bold);
+        var priceFont = PosterFonts.Latin.CreateFont(64, FontStyle.Bold); // currency stays Latin/digits, same rule as Poster
         var detailFont = scriptFamily.CreateFont(34, FontStyle.Regular);
+        var lineFont = scriptFamily.CreateFont(30, FontStyle.Regular);
 
         var headline = context.EffectiveBhk is { } bhk
             ? $"{bhk} BHK {PropertyPhrases.PropertyType(context.PropertyType, language)}"
             : PropertyPhrases.PropertyType(context.PropertyType, language);
         var price = IndianCurrencyFormatter.Format(context.Price);
+        var area = PropertyAreaFormatter.Format(context.Area, PropertyPhrases.AreaUnit(context.AreaUnit, language));
         var location = $"{context.Locality}, {context.City}";
+        var transactionLabel = PropertyPhrases.TransactionVerb(context.TransactionType, language);
+
+        var lines = new List<string>();
+        string bigText;
+        string? smallText = null;
+
+        switch (sceneIndex % Math.Max(sceneCount, 1) % 5)
+        {
+            case 0: // hero
+                bigText = headline;
+                smallText = location;
+                break;
+
+            case 1: // price + area
+                bigText = price;
+                smallText = area;
+                break;
+
+            case 2: // key numbers - only the facts the agent actually entered
+                bigText = $"{PropertyPhrases.AreaLabel(language)}: {area}";
+                if (context.Bedrooms is { } bedrooms) lines.Add($"{bedrooms} {PropertyPhrases.BedroomsLabel(language)}");
+                if (context.Bathrooms is { } bathrooms) lines.Add($"{bathrooms} {PropertyPhrases.BathroomsLabel(language)}");
+                if (context.Parking is { } parking) lines.Add($"{parking} {PropertyPhrases.ParkingLabel(language)}");
+                if (context.Amenities.Count > 0) lines.Add(string.Join(" · ", context.Amenities.Take(3)));
+                smallText = lines.Count > 0 ? string.Join("   ", lines) : null;
+                break;
+
+            case 3: // location + price recap
+                bigText = location;
+                smallText = price;
+                break;
+
+            default: // CTA
+                bigText = PropertyPhrases.SiteVisitCta(language);
+                smallText = organizationName;
+                break;
+        }
+
+        var badgeWidth = TextMeasurer.MeasureSize(transactionLabel, new TextOptions(badgeFont)).Width + 36;
+        var badgeRect = new SixLabors.ImageSharp.Drawing.RectangularPolygon(40, 48, badgeWidth, 50);
 
         overlay.Mutate(x => x
-            .DrawText(new RichTextOptions(headlineFont) { Origin = new PointF(48, Height - 320), WrappingLength = Width - 96 }, headline, Color.White)
-            .DrawText(price, priceFont, Color.ParseHex("#fde68a"), new PointF(48, Height - 250))
-            .DrawText(new RichTextOptions(detailFont) { Origin = new PointF(48, Height - 160), WrappingLength = Width - 96 }, location, Color.White));
+            .Fill(Color.ParseHex("#c2410c"), badgeRect)
+            .DrawText(transactionLabel, badgeFont, Color.White, new PointF(58, 62)));
+
+        var isPriceLead = sceneIndex % 5 == 1;
+        var headlineTop = Height - 300f;
+        overlay.Mutate(x => x.DrawText(
+            new RichTextOptions(isPriceLead ? priceFont : headlineFont) { Origin = new PointF(48, headlineTop), WrappingLength = Width - 96 },
+            bigText, isPriceLead ? Color.ParseHex("#fde68a") : Color.White));
+
+        if (smallText is not null)
+        {
+            overlay.Mutate(x => x.DrawText(
+                new RichTextOptions(detailFont) { Origin = new PointF(48, Height - 200), WrappingLength = Width - 96 },
+                smallText, Color.White));
+        }
 
         using var output = new MemoryStream();
         overlay.SaveAsPng(output);

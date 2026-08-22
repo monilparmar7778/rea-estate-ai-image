@@ -158,4 +158,34 @@ internal static class PropertyPhrases
         ContentLanguage.Hindi => "द्वारा सूचीबद्ध",
         _ => "Listed by",
     };
+
+    /// <summary>Used by the Reel's "key numbers" scene (Phase 7) - a real bedroom count, never invented.</summary>
+    public static string BedroomsLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "બેડરૂમ",
+        ContentLanguage.Hindi => "बेडरूम",
+        _ => "Bedrooms",
+    };
+
+    public static string BathroomsLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "બાથરૂમ",
+        ContentLanguage.Hindi => "बाथरूम",
+        _ => "Bathrooms",
+    };
+
+    public static string ParkingLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "પાર્કિંગ",
+        ContentLanguage.Hindi => "पार्किंग",
+        _ => "Parking",
+    };
+
+    /// <summary>Used by the Brochure PDF's photo gallery page (Phase 8) - real additional property photos only.</summary>
+    public static string GalleryLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "ફોટો ગેલેરી",
+        ContentLanguage.Hindi => "फ़ोटो गैलरी",
+        _ => "Photo Gallery",
+    };
 }
