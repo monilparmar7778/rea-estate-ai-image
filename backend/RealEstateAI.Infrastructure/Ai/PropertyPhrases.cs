@@ -188,4 +188,73 @@ internal static class PropertyPhrases
         ContentLanguage.Hindi => "फ़ोटो गैलरी",
         _ => "Photo Gallery",
     };
+
+    /// <summary>Brochure page 2's card-grid section heading.</summary>
+    public static string PropertyOverviewLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "પ્રોપર્ટી ઓવરવ્યુ",
+        ContentLanguage.Hindi => "प्रॉपर्टी ओवरव्यू",
+        _ => "Property Overview",
+    };
+
+    /// <summary>Brochure page 2's description section heading (the agent's own free-text Description field).</summary>
+    public static string AboutLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "પ્રોપર્ટી વિશે",
+        ContentLanguage.Hindi => "प्रॉपर्टी के बारे में",
+        _ => "About the Property",
+    };
+
+    /// <summary>One of the Brochure's overview-card labels (For Sale/For Rent/On Lease itself is TransactionVerb - this is just the card's own label).</summary>
+    public static string TransactionLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "વ્યવહાર",
+        ContentLanguage.Hindi => "लेन-देन",
+        _ => "Transaction",
+    };
+
+    public static string LocationLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "સ્થળ",
+        ContentLanguage.Hindi => "स्थान",
+        _ => "Location",
+    };
+
+    /// <summary>The Brochure's final CTA page headline.</summary>
+    public static string InterestedLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "આ પ્રોપર્ટીમાં રસ છે?",
+        ContentLanguage.Hindi => "इस प्रॉपर्टी में रुचि है?",
+        _ => "Interested in this property?",
+    };
+
+    public static string ContactLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "સંપર્ક",
+        ContentLanguage.Hindi => "संपर्क",
+        _ => "Contact",
+    };
+
+    /// <summary>Brochure overview card label for the property-type value (distinct from Furnishing's own card, so the two cards never share the same "Property Details" label).</summary>
+    public static string TypeLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "પ્રકાર",
+        ContentLanguage.Hindi => "प्रकार",
+        _ => "Type",
+    };
+
+    public static string FurnishingLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "ફર્નિશિંગ",
+        ContentLanguage.Hindi => "फर्निशिंग",
+        _ => "Furnishing",
+    };
+
+    /// <summary>Brochure page footer - "Page X of Y".</summary>
+    public static string PageLabel(ContentLanguage language) => language switch
+    {
+        ContentLanguage.Gujarati => "પાનું",
+        ContentLanguage.Hindi => "पृष्ठ",
+        _ => "Page",
+    };
 }
