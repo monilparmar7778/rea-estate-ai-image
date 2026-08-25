@@ -30,6 +30,9 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<Subscription> Subscriptions => Set<Subscription>();
     public DbSet<AnalyticsEvent> AnalyticsEvents => Set<AnalyticsEvent>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<WebsiteAnalysis> WebsiteAnalyses => Set<WebsiteAnalysis>();
+    public DbSet<ContentIdea> ContentIdeas => Set<ContentIdea>();
+    public DbSet<IdeaContent> IdeaContents => Set<IdeaContent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

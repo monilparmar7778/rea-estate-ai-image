@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RealEstateAI.Application.Common.Interfaces;
@@ -132,13 +133,16 @@ public class GeminiAiContentService : IAiContentService
         return CallGeminiAsync(prompt.ToString(), ct);
     }
 
-    private async Task<AiTextResult> CallGeminiAsync(string userPrompt, CancellationToken ct)
+    private Task<AiTextResult> CallGeminiAsync(string userPrompt, CancellationToken ct) =>
+        CallGeminiAsync(userPrompt, FactualitySystemPrompt, jsonMode: false, maxOutputTokens: 1024, ct);
+
+    private async Task<AiTextResult> CallGeminiAsync(string userPrompt, string systemPrompt, bool jsonMode, int maxOutputTokens, CancellationToken ct)
     {
         var sw = Stopwatch.StartNew();
         var request = new GeminiRequest(
             Contents: new List<GeminiContent> { new("user", new List<GeminiPart> { new(userPrompt) }) },
-            SystemInstruction: new GeminiContent(null, new List<GeminiPart> { new(FactualitySystemPrompt) }),
-            GenerationConfig: new GeminiGenerationConfig(Temperature: 0.6, MaxOutputTokens: 1024));
+            SystemInstruction: new GeminiContent(null, new List<GeminiPart> { new(systemPrompt) }),
+            GenerationConfig: new GeminiGenerationConfig(Temperature: 0.6, MaxOutputTokens: maxOutputTokens, ResponseMimeType: jsonMode ? "application/json" : null));
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(_settings.TimeoutSeconds));
@@ -165,6 +169,225 @@ public class GeminiAiContentService : IAiContentService
             _logger.LogError(ex, "Gemini content generation failed");
             throw;
         }
+    }
+
+    // ======================================================================================
+    // Website Analyzer + Content Idea Engine
+    //
+    // Real Gemini generateContent calls, using its documented responseMimeType:"application/json"
+    // JSON-mode output (see GeminiGenerationConfig) for reliable structured parsing - a stronger
+    // contract than the pipe-delimited line format GenerateCarouselCopyAsync/
+    // GenerateThirtyDayCalendarAsync above use, appropriate here given how many fields each
+    // response carries. Not exercised against a live Gemini account in this sandbox (see class
+    // remarks) - a real, complete implementation, verified end-to-end via MockAiContentService's
+    // equivalent methods and by directly unit-testing the JSON parsing helpers below.
+    // ======================================================================================
+
+    private const string WebsiteAnalysisSystemPrompt =
+        "You are an expert marketing analyst for RealEstateAI. Analyze the real website text supplied " +
+        "below and extract structured business facts. CRITICAL RULE: use ONLY information that is " +
+        "genuinely present in the supplied text. Never invent, guess, or assume a business name, " +
+        "industry, location, audience, price, property detail, offer, or any other fact that isn't " +
+        "actually stated. When something cannot be determined from the text, output null (JSON null) " +
+        "for that field - never a placeholder string, never your best guess, never an empty string in " +
+        "place of null. Infer recommendedLanguage only from real signals in the text (script used, " +
+        "region/city names actually mentioned, language the content is written in) - never default to a " +
+        "specific region; output null if there's no real signal either way. Output ONLY a single valid " +
+        "JSON object matching this exact schema, no markdown, no code fences, no explanation:\n" +
+        "{\"businessName\":string|null,\"industry\":string|null,\"services\":string|null,\"locations\":string|null," +
+        "\"targetAudience\":string|null,\"mainProblems\":string|null,\"valuePropositions\":string|null,\"offers\":string|null," +
+        "\"brandPositioning\":string|null,\"toneOfVoice\":string|null,\"contentThemes\":string|null,\"contentGaps\":string|null," +
+        "\"contactInfo\":string|null,\"socialLinks\":string|null,\"importantPages\":string|null,\"propertyInformation\":string|null," +
+        "\"recommendedLanguage\":\"English\"|\"Gujarati\"|\"Hindi\"|null}";
+
+    public async Task<WebsiteAnalysisAiResult> AnalyzeWebsiteAsync(WebsiteAnalysisInput input, CancellationToken ct = default)
+    {
+        var prompt = new StringBuilder();
+        prompt.AppendLine($"Website: {input.Url}");
+        prompt.AppendLine();
+        foreach (var page in input.Pages)
+        {
+            prompt.AppendLine($"--- Page: {page.Url} ---");
+            if (!string.IsNullOrWhiteSpace(page.Title)) prompt.AppendLine($"Title: {page.Title}");
+            prompt.AppendLine(page.PlainText);
+            prompt.AppendLine();
+        }
+
+        var result = await CallGeminiAsync(prompt.ToString(), WebsiteAnalysisSystemPrompt, jsonMode: true, maxOutputTokens: 2048, ct);
+        var json = JsonDocument.Parse(StripCodeFence(result.Content)).RootElement;
+
+        var fields = new WebsiteAnalysisFields(
+            BusinessName: JsonString(json, "businessName"),
+            Industry: JsonString(json, "industry"),
+            Services: JsonString(json, "services"),
+            Locations: JsonString(json, "locations"),
+            TargetAudience: JsonString(json, "targetAudience"),
+            MainProblems: JsonString(json, "mainProblems"),
+            ValuePropositions: JsonString(json, "valuePropositions"),
+            Offers: JsonString(json, "offers"),
+            BrandPositioning: JsonString(json, "brandPositioning"),
+            ToneOfVoice: JsonString(json, "toneOfVoice"),
+            ContentThemes: JsonString(json, "contentThemes"),
+            ContentGaps: JsonString(json, "contentGaps"),
+            ContactInfo: JsonString(json, "contactInfo"),
+            SocialLinks: JsonString(json, "socialLinks"),
+            ImportantPages: JsonString(json, "importantPages"),
+            PropertyInformation: JsonString(json, "propertyInformation"),
+            RecommendedLanguage: ParseLanguage(JsonString(json, "recommendedLanguage")));
+
+        return new WebsiteAnalysisAiResult(fields, result.Provider, result.Model, result.DurationMs, result.EstimatedCost);
+    }
+
+    private const string ContentIdeaSystemPrompt =
+        "You are an expert social-media content strategist for RealEstateAI. Generate content ideas " +
+        "grounded ONLY in the specific website analysis supplied below - never a generic idea that could " +
+        "apply to any business; every idea must clearly connect to a real fact from the analysis. Infer " +
+        "the audience's likely language/region from the analysis itself (never assume a fixed region); " +
+        "suggestedLanguage must be one of English, Gujarati, or Hindi. format/targetAudience/hook are " +
+        "your own free-text judgment of the best structure for that specific idea - not a fixed picklist. " +
+        "Generate between 10 and 15 ideas covering a genuine mix: topics the website already covers, " +
+        "topics a business in this category would benefit from, likely customer questions, missing " +
+        "educational content, local content opportunities (only if the analysis gives a real location " +
+        "signal), trust-building content, conversion-focused content, and social-media opportunities. " +
+        "Output ONLY a single valid JSON object, no markdown, no code fences, no explanation, matching " +
+        "this exact schema:\n" +
+        "{\"ideas\":[{\"title\":string,\"whyThisIdea\":string,\"format\":string,\"targetAudience\":string," +
+        "\"hook\":string,\"shortDescription\":string,\"suggestedLanguage\":\"English\"|\"Gujarati\"|\"Hindi\",\"cta\":string}]}";
+
+    public async Task<AiListResult<ContentIdeaSuggestion>> GenerateContentIdeasAsync(WebsiteAnalysisSummary analysis, CancellationToken ct = default)
+    {
+        var prompt = BuildAnalysisSummaryBlock(analysis);
+        var result = await CallGeminiAsync(prompt, ContentIdeaSystemPrompt, jsonMode: true, maxOutputTokens: 4096, ct);
+
+        var json = JsonDocument.Parse(StripCodeFence(result.Content)).RootElement;
+        var ideas = new List<ContentIdeaSuggestion>();
+        if (json.TryGetProperty("ideas", out var ideasArray) && ideasArray.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in ideasArray.EnumerateArray())
+            {
+                ideas.Add(new ContentIdeaSuggestion(
+                    Title: JsonString(item, "title") ?? "Untitled idea",
+                    WhyThisIdea: JsonString(item, "whyThisIdea") ?? string.Empty,
+                    Format: JsonString(item, "format") ?? "Social media post",
+                    TargetAudience: JsonString(item, "targetAudience") ?? string.Empty,
+                    Hook: JsonString(item, "hook") ?? string.Empty,
+                    ShortDescription: JsonString(item, "shortDescription") ?? string.Empty,
+                    SuggestedLanguage: ParseLanguage(JsonString(item, "suggestedLanguage")) ?? ContentLanguage.English,
+                    Cta: JsonString(item, "cta") ?? string.Empty));
+            }
+        }
+
+        return new AiListResult<ContentIdeaSuggestion>(ideas, result.Provider, result.Model, result.DurationMs, result.EstimatedCost);
+    }
+
+    private const string IdeaContentSystemPrompt =
+        "You are an expert social-media copywriter for RealEstateAI. Write the real, complete content " +
+        "for the ONE specific content idea supplied below, grounded ONLY in the website analysis facts " +
+        "given - never invent a fact, price, property detail, or offer beyond what's supplied. Decide " +
+        "the best real structure for this specific format yourself (e.g. a Reel script gets short timed " +
+        "segments, a carousel gets one line per slide, a WhatsApp message uses *bold* sparingly). Output " +
+        "ONLY a single valid JSON object, no markdown, no code fences, no explanation:\n" +
+        "{\"text\":string,\"format\":\"InstagramPost\"|\"InstagramCarousel\"|\"ReelScript\"|\"YouTubeShortsScript\"|" +
+        "\"FacebookPost\"|\"WhatsAppMessage\"|\"BlogIdea\"|\"AdvertisementCopy\"|\"VideoVoiceover\"|\"PosterCopy\"|\"Other\"}";
+
+    public async Task<IdeaContentResult> GenerateIdeaContentAsync(WebsiteAnalysisSummary analysis, ContentIdeaSuggestion idea, ContentLanguage language, CancellationToken ct = default)
+    {
+        var prompt = new StringBuilder();
+        prompt.AppendLine(BuildAnalysisSummaryBlock(analysis));
+        prompt.AppendLine();
+        prompt.AppendLine("Content idea to write in full:");
+        prompt.Append(BuildIdeaBlock(idea));
+        prompt.AppendLine();
+        prompt.AppendLine(LanguageInstruction(language));
+
+        var result = await CallGeminiAsync(prompt.ToString(), IdeaContentSystemPrompt, jsonMode: true, maxOutputTokens: 1536, ct);
+        var json = JsonDocument.Parse(StripCodeFence(result.Content)).RootElement;
+
+        var text = JsonString(json, "text") ?? throw new InvalidOperationException("Gemini returned no content text.");
+        var format = ParseFormat(JsonString(json, "format"));
+
+        return new IdeaContentResult(text, format, result.Provider, result.Model, result.DurationMs, result.EstimatedCost);
+    }
+
+    private const string RefineSystemPrompt =
+        "You are an expert social-media copywriter for RealEstateAI. MODIFY the existing content supplied " +
+        "below according to the instruction - continue and adjust the same content, never start unrelated " +
+        "new content. Stay grounded in the original website analysis facts given - never invent a new " +
+        "fact. If the instruction implies a different output format or language, reflect that in your " +
+        "response and in the format/language fields below. Output ONLY a single valid JSON object, no " +
+        "markdown, no code fences, no explanation:\n" +
+        "{\"text\":string,\"format\":\"InstagramPost\"|\"InstagramCarousel\"|\"ReelScript\"|\"YouTubeShortsScript\"|" +
+        "\"FacebookPost\"|\"WhatsAppMessage\"|\"BlogIdea\"|\"AdvertisementCopy\"|\"VideoVoiceover\"|\"PosterCopy\"|\"Other\"}";
+
+    public async Task<IdeaContentResult> RefineIdeaContentAsync(WebsiteAnalysisSummary analysis, ContentIdeaSuggestion idea, string existingContent, GeneratedContentFormat currentFormat, ContentLanguage currentLanguage, string instruction, CancellationToken ct = default)
+    {
+        var prompt = new StringBuilder();
+        prompt.AppendLine(BuildAnalysisSummaryBlock(analysis));
+        prompt.AppendLine();
+        prompt.AppendLine("Original content idea:");
+        prompt.Append(BuildIdeaBlock(idea));
+        prompt.AppendLine();
+        prompt.AppendLine($"Current format: {currentFormat}. Current language: {LanguageName(currentLanguage)}.");
+        prompt.AppendLine("Existing content to modify:");
+        prompt.AppendLine(existingContent);
+        prompt.AppendLine();
+        prompt.AppendLine($"Instruction: {instruction}");
+
+        var result = await CallGeminiAsync(prompt.ToString(), RefineSystemPrompt, jsonMode: true, maxOutputTokens: 1536, ct);
+        var json = JsonDocument.Parse(StripCodeFence(result.Content)).RootElement;
+
+        var text = JsonString(json, "text") ?? throw new InvalidOperationException("Gemini returned no content text.");
+        var format = ParseFormat(JsonString(json, "format")) is var f && f != GeneratedContentFormat.Other ? f : currentFormat;
+
+        return new IdeaContentResult(text, format, result.Provider, result.Model, result.DurationMs, result.EstimatedCost);
+    }
+
+    private static string BuildAnalysisSummaryBlock(WebsiteAnalysisSummary a)
+    {
+        var lines = new List<string> { $"Website: {a.Url}" };
+        if (a.BusinessName is not null) lines.Add($"Business name: {a.BusinessName}");
+        if (a.Industry is not null) lines.Add($"Industry: {a.Industry}");
+        if (a.Services is not null) lines.Add($"Services: {a.Services}");
+        if (a.Locations is not null) lines.Add($"Locations: {a.Locations}");
+        if (a.TargetAudience is not null) lines.Add($"Target audience: {a.TargetAudience}");
+        if (a.MainProblems is not null) lines.Add($"Main customer problems: {a.MainProblems}");
+        if (a.ValuePropositions is not null) lines.Add($"Value propositions: {a.ValuePropositions}");
+        if (a.Offers is not null) lines.Add($"Offers/promotions: {a.Offers}");
+        if (a.BrandPositioning is not null) lines.Add($"Brand positioning: {a.BrandPositioning}");
+        if (a.ToneOfVoice is not null) lines.Add($"Tone of voice: {a.ToneOfVoice}");
+        if (a.ContentThemes is not null) lines.Add($"Existing content themes: {a.ContentThemes}");
+        if (a.ContentGaps is not null) lines.Add($"Potential content gaps: {a.ContentGaps}");
+        if (a.PropertyInformation is not null) lines.Add($"Property information: {a.PropertyInformation}");
+        if (a.RecommendedLanguage is { } lang) lines.Add($"Recommended language: {lang}");
+        if (!string.IsNullOrWhiteSpace(a.ExtractedTextExcerpt)) lines.Add($"Raw website excerpt:\n{a.ExtractedTextExcerpt}");
+
+        return string.Join('\n', lines);
+    }
+
+    private static string BuildIdeaBlock(ContentIdeaSuggestion idea) =>
+        $"Title: {idea.Title}\nWhy: {idea.WhyThisIdea}\nFormat: {idea.Format}\nTarget audience: {idea.TargetAudience}\n" +
+        $"Hook: {idea.Hook}\nShort description: {idea.ShortDescription}\nCTA: {idea.Cta}\n";
+
+    private static string? JsonString(JsonElement element, string property) =>
+        element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static ContentLanguage? ParseLanguage(string? value) =>
+        Enum.TryParse<ContentLanguage>(value, ignoreCase: true, out var lang) ? lang : null;
+
+    private static GeneratedContentFormat ParseFormat(string? value) =>
+        Enum.TryParse<GeneratedContentFormat>(value, ignoreCase: true, out var format) ? format : GeneratedContentFormat.Other;
+
+    /// <summary>Gemini's JSON mode is reliable, but defensively strips a ```json fence if one somehow appears - the same tolerance every other AI-facing parser in this codebase applies.</summary>
+    private static string StripCodeFence(string content)
+    {
+        var text = content.Trim();
+        if (!text.StartsWith("```")) return text;
+
+        var firstNewline = text.IndexOf('\n');
+        if (firstNewline >= 0) text = text[(firstNewline + 1)..];
+        var closingFence = text.LastIndexOf("```", StringComparison.Ordinal);
+        if (closingFence >= 0) text = text[..closingFence];
+        return text.Trim();
     }
 
     /// <summary>

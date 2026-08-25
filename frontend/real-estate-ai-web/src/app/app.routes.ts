@@ -65,6 +65,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/analytics/analytics-dashboard.component').then((m) => m.AnalyticsDashboardComponent),
   },
   {
+    path: 'website-analyzer',
+    title: `AI Content Idea Generator - ${BRAND}`,
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/website-analyzer/website-analyzer.component').then((m) => m.WebsiteAnalyzerComponent),
+  },
+  {
     path: 'admin',
     title: `Admin - ${BRAND}`,
     canActivate: [authGuard, adminGuard],

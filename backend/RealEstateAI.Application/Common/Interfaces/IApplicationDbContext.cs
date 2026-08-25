@@ -27,6 +27,9 @@ public interface IApplicationDbContext
     DbSet<Subscription> Subscriptions { get; }
     DbSet<AnalyticsEvent> AnalyticsEvents { get; }
     DbSet<AuditLog> AuditLogs { get; }
+    DbSet<WebsiteAnalysis> WebsiteAnalyses { get; }
+    DbSet<ContentIdea> ContentIdeas { get; }
+    DbSet<IdeaContent> IdeaContents { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -13,7 +13,8 @@ internal record GeminiContent(
 
 internal record GeminiGenerationConfig(
     [property: JsonPropertyName("temperature")] double Temperature,
-    [property: JsonPropertyName("maxOutputTokens")] int MaxOutputTokens);
+    [property: JsonPropertyName("maxOutputTokens")] int MaxOutputTokens,
+    [property: JsonPropertyName("responseMimeType")] string? ResponseMimeType = null);
 
 internal record GeminiRequest(
     [property: JsonPropertyName("contents")] List<GeminiContent> Contents,

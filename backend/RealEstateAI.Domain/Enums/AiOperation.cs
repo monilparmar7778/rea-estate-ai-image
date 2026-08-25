@@ -13,4 +13,10 @@ public enum AiOperation
     ReelScript = 7,
     ContentCalendar = 8,
     Translate = 9,
+
+    /// <summary>Website Analyzer + Content Idea Engine - see docs/AI.md.</summary>
+    WebsiteAnalysis = 10,
+    ContentIdeaGeneration = 11,
+    IdeaContentGeneration = 12,
+    IdeaContentRefinement = 13,
 }

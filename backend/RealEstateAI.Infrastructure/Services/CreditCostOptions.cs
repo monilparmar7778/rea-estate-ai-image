@@ -22,4 +22,10 @@ public class CreditCostOptions
     public int Carousel { get; set; } = 8;
     public int Brochure { get; set; } = 10;
     public int Reel { get; set; } = 15;
+
+    /// <summary>Website Analyzer: real network crawl (bounded pages) + one AI analysis call - priced above a single ContentGeneration call to reflect the extra real work, below Carousel/Brochure since it's still just text analysis, no rendering.</summary>
+    public int WebsiteAnalysis { get; set; } = 5;
+
+    /// <summary>One AI call generating the full 10-15 idea list for an analysis.</summary>
+    public int ContentIdeaGeneration { get; set; } = 3;
 }

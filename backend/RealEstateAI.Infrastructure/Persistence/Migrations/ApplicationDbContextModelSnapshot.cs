@@ -74,6 +74,9 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<Guid?>("WebsiteAnalysisId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAt");
@@ -157,6 +160,72 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
                     b.HasIndex("TargetType", "TargetId");
 
                     b.ToTable("AuditLogs", (string)null);
+                });
+
+            modelBuilder.Entity("RealEstateAI.Domain.Entities.ContentIdea", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Cta")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Format")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Hook")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ShortDescription")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SuggestedLanguage")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("TargetAudience")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("WebsiteAnalysisId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("WhyThisIdea")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId");
+
+                    b.HasIndex("WebsiteAnalysisId", "DisplayOrder");
+
+                    b.ToTable("ContentIdeas", (string)null);
                 });
 
             modelBuilder.Entity("RealEstateAI.Domain.Entities.ContentItem", b =>
@@ -290,6 +359,57 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
                         .HasFilter("\"ReservationKey\" IS NOT NULL");
 
                     b.ToTable("CreditTransactions", (string)null);
+                });
+
+            modelBuilder.Entity("RealEstateAI.Domain.Entities.IdeaContent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ContentIdeaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Format")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("RefinedFromId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Text")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContentIdeaId");
+
+                    b.HasIndex("OrganizationId");
+
+                    b.ToTable("IdeaContents", (string)null);
                 });
 
             modelBuilder.Entity("RealEstateAI.Domain.Entities.MarketingAsset", b =>
@@ -968,6 +1088,109 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("RealEstateAI.Domain.Entities.WebsiteAnalysis", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("AnalyzedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("BrandPositioning")
+                        .HasColumnType("text");
+
+                    b.Property<string>("BusinessName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ContactInfo")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ContentGaps")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ContentThemes")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ExtractedText")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ImportantPages")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Industry")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Locations")
+                        .HasColumnType("text");
+
+                    b.Property<string>("MainProblems")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Offers")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("PagesAnalyzed")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PropertyInformation")
+                        .HasColumnType("text");
+
+                    b.Property<string>("RecommendedLanguage")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Services")
+                        .HasColumnType("text");
+
+                    b.Property<string>("SocialLinks")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("TargetAudience")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ToneOfVoice")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("ValuePropositions")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("OrganizationId");
+
+                    b.HasIndex("OrganizationId", "Url");
+
+                    b.ToTable("WebsiteAnalyses", (string)null);
+                });
+
             modelBuilder.Entity("RealEstateAI.Domain.Entities.AiGeneration", b =>
                 {
                     b.HasOne("RealEstateAI.Domain.Entities.Organization", "Organization")
@@ -988,6 +1211,17 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("RealEstateAI.Domain.Entities.ContentIdea", b =>
+                {
+                    b.HasOne("RealEstateAI.Domain.Entities.WebsiteAnalysis", "WebsiteAnalysis")
+                        .WithMany("ContentIdeas")
+                        .HasForeignKey("WebsiteAnalysisId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("WebsiteAnalysis");
                 });
 
             modelBuilder.Entity("RealEstateAI.Domain.Entities.ContentItem", b =>
@@ -1021,6 +1255,17 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("RealEstateAI.Domain.Entities.IdeaContent", b =>
+                {
+                    b.HasOne("RealEstateAI.Domain.Entities.ContentIdea", "ContentIdea")
+                        .WithMany("GeneratedContents")
+                        .HasForeignKey("ContentIdeaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ContentIdea");
                 });
 
             modelBuilder.Entity("RealEstateAI.Domain.Entities.MarketingAsset", b =>
@@ -1154,6 +1399,22 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
                     b.Navigation("Plan");
                 });
 
+            modelBuilder.Entity("RealEstateAI.Domain.Entities.WebsiteAnalysis", b =>
+                {
+                    b.HasOne("RealEstateAI.Domain.Entities.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("RealEstateAI.Domain.Entities.ContentIdea", b =>
+                {
+                    b.Navigation("GeneratedContents");
+                });
+
             modelBuilder.Entity("RealEstateAI.Domain.Entities.MarketingAsset", b =>
                 {
                     b.Navigation("Items");
@@ -1174,6 +1435,11 @@ namespace RealEstateAI.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("RealEstateAI.Domain.Entities.User", b =>
                 {
                     b.Navigation("Memberships");
+                });
+
+            modelBuilder.Entity("RealEstateAI.Domain.Entities.WebsiteAnalysis", b =>
+                {
+                    b.Navigation("ContentIdeas");
                 });
 #pragma warning restore 612, 618
         }

@@ -34,4 +34,20 @@ public class UnsafeAiContentService : IAiContentService
         Task.FromResult(new AiListResult<CalendarDayContent>(
             new[] { new CalendarDayContent(1, "Instagram", UnsafeText) }, "UnsafeMock", "unsafe-mock-v1", 5, 0m));
     public Task<AiTextResult> TranslateContentAsync(string content, ContentLanguage targetLanguage, CancellationToken ct = default) => Unsafe();
+
+    public Task<WebsiteAnalysisAiResult> AnalyzeWebsiteAsync(WebsiteAnalysisInput input, CancellationToken ct = default) =>
+        Task.FromResult(new WebsiteAnalysisAiResult(
+            new WebsiteAnalysisFields(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, UnsafeText, null),
+            "UnsafeMock", "unsafe-mock-v1", 5, 0m));
+
+    public Task<AiListResult<ContentIdeaSuggestion>> GenerateContentIdeasAsync(WebsiteAnalysisSummary analysis, CancellationToken ct = default) =>
+        Task.FromResult(new AiListResult<ContentIdeaSuggestion>(
+            new[] { new ContentIdeaSuggestion(UnsafeText, UnsafeText, "Instagram post", "Buyers", UnsafeText, UnsafeText, ContentLanguage.English, "Contact us") },
+            "UnsafeMock", "unsafe-mock-v1", 5, 0m));
+
+    public Task<IdeaContentResult> GenerateIdeaContentAsync(WebsiteAnalysisSummary analysis, ContentIdeaSuggestion idea, ContentLanguage language, CancellationToken ct = default) =>
+        Task.FromResult(new IdeaContentResult(UnsafeText, GeneratedContentFormat.InstagramPost, "UnsafeMock", "unsafe-mock-v1", 5, 0m));
+
+    public Task<IdeaContentResult> RefineIdeaContentAsync(WebsiteAnalysisSummary analysis, ContentIdeaSuggestion idea, string existingContent, GeneratedContentFormat currentFormat, ContentLanguage currentLanguage, string instruction, CancellationToken ct = default) =>
+        Task.FromResult(new IdeaContentResult(UnsafeText, currentFormat, "UnsafeMock", "unsafe-mock-v1", 5, 0m));
 }

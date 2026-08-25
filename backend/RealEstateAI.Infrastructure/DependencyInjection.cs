@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using Amazon.S3;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -16,6 +18,7 @@ using RealEstateAI.Application.Features.Properties;
 using RealEstateAI.Application.Features.PublicProperties;
 using RealEstateAI.Application.Features.Seo;
 using RealEstateAI.Application.Features.Subscriptions;
+using RealEstateAI.Application.Features.WebsiteAnalysis;
 using RealEstateAI.Infrastructure.Ai;
 using RealEstateAI.Infrastructure.Billing;
 using RealEstateAI.Infrastructure.Documents;
@@ -102,6 +105,63 @@ public static class DependencyInjection
         // Stateless lookup table - safe as a singleton, and shared by both
         // AI providers plus anything else that needs language metadata.
         services.AddSingleton<ILanguageService, LanguageService>();
+
+        // Website Analyzer + Content Idea Engine - see docs/AI.md.
+        services.Configure<WebsiteFetchSettings>(configuration.GetSection("WebsiteAnalysis"));
+        services.AddSingleton<IUrlSafetyValidator, UrlSafetyValidator>();
+
+        // The real SSRF defense: a dedicated SocketsHttpHandler whose ConnectCallback resolves DNS
+        // itself, validates EVERY candidate IP via IUrlSafetyValidator, and connects directly to the
+        // validated IP - never letting the normal hostname-based connect path re-resolve DNS between
+        // the check and the actual connection (the "DNS rebinding" TOCTOU gap a hostname-string
+        // check alone can't close). AllowAutoRedirect is off because SafeWebsiteFetchService follows
+        // redirects itself, re-validating the destination at every hop before this same callback
+        // ever gets a chance to connect to it.
+        services.AddHttpClient<IWebsiteFetchService, SafeWebsiteFetchService>()
+            .ConfigurePrimaryHttpMessageHandler(sp =>
+            {
+                var urlSafety = sp.GetRequiredService<IUrlSafetyValidator>();
+                return new SocketsHttpHandler
+                {
+                    AllowAutoRedirect = false,
+                    ConnectCallback = async (context, ct) =>
+                    {
+                        var host = context.DnsEndPoint.Host;
+
+                        IPAddress[] candidates;
+                        if (IPAddress.TryParse(host, out var literal))
+                        {
+                            candidates = new[] { literal };
+                        }
+                        else
+                        {
+                            candidates = await Dns.GetHostAddressesAsync(host, ct);
+                        }
+
+                        // Not just the first candidate - a malicious/misconfigured DNS server could
+                        // return a safe IP first and an internal one second.
+                        var safeAddress = candidates.FirstOrDefault(urlSafety.IsIpAddressSafe);
+                        if (safeAddress is null)
+                        {
+                            throw new HttpRequestException("That website address isn't publicly accessible.");
+                        }
+
+                        var socket = new Socket(safeAddress.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                        try
+                        {
+                            await socket.ConnectAsync(safeAddress, context.DnsEndPoint.Port, ct);
+                            return new NetworkStream(socket, ownsSocket: true);
+                        }
+                        catch
+                        {
+                            socket.Dispose();
+                            throw;
+                        }
+                    },
+                };
+            });
+
+        services.AddScoped<IWebsiteAnalysisService, WebsiteAnalysisService>();
 
         services.Configure<GeminiSettings>(configuration.GetSection("Ai:Gemini"));
 

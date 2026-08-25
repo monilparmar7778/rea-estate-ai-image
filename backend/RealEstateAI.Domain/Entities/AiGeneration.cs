@@ -18,6 +18,9 @@ public class AiGeneration : BaseEntity
     public Guid? PropertyId { get; set; }
     public Guid? MarketingAssetId { get; set; }
 
+    /// <summary>Website Analyzer + Content Idea Engine (spec) - set for WebsiteAnalysis/ContentIdeaGeneration/IdeaContentGeneration/IdeaContentRefinement operations, null for every property-scoped operation above.</summary>
+    public Guid? WebsiteAnalysisId { get; set; }
+
     public string Provider { get; set; } = string.Empty;
     public string Model { get; set; } = string.Empty;
     public AiOperation Operation { get; set; }

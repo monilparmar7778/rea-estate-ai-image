@@ -12,6 +12,9 @@
         <a routerLink="/analytics" routerLinkActive="text-brand-700" class="text-slate-500 hover:text-slate-800">
           {{ lang.t('nav.analytics') }}
         </a>
+        <a routerLink="/website-analyzer" routerLinkActive="text-brand-700" class="text-slate-500 hover:text-slate-800">
+          {{ lang.t('nav.websiteAnalyzer') }}
+        </a>
         @if (auth.currentUser()?.isPlatformAdmin) {
           <a routerLink="/admin" routerLinkActive="text-brand-700" class="text-slate-500 hover:text-slate-800">
             {{ lang.t('nav.admin') }}
@@ -81,6 +84,9 @@
       </a>
       <a routerLink="/analytics" routerLinkActive="text-brand-700 bg-brand-50" class="rounded-lg px-3 py-2.5 text-slate-600 hover:bg-slate-50">
         {{ lang.t('nav.analytics') }}
+      </a>
+      <a routerLink="/website-analyzer" routerLinkActive="text-brand-700 bg-brand-50" class="rounded-lg px-3 py-2.5 text-slate-600 hover:bg-slate-50">
+        {{ lang.t('nav.websiteAnalyzer') }}
       </a>
       @if (auth.currentUser()?.isPlatformAdmin) {
         <a routerLink="/admin" routerLinkActive="text-brand-700 bg-brand-50" class="rounded-lg px-3 py-2.5 text-slate-600 hover:bg-slate-50">
