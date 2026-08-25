@@ -427,21 +427,26 @@ public class MockAiContentService : IAiContentService
     public Task<AiListResult<ContentIdeaSuggestion>> GenerateContentIdeasAsync(WebsiteAnalysisSummary analysis, CancellationToken ct = default) =>
         RunList(() =>
         {
-            var name = analysis.BusinessName ?? "your business";
-            var industryLabel = analysis.Industry ?? "your industry";
+            // Capitalized ONCE, here - not at every use site below - since a fallback phrase like
+            // "your business" is only grammatically correct in lowercase mid-sentence; wrapping the
+            // fallback in Cap() at a mid-sentence use site produced a real, live-observed bug ("...About
+            // Your industry" - an awkward, wrongly-capitalized mid-sentence fallback). A real extracted
+            // name is already properly cased (e.g. "Real Estate") so Cap() on it here is a safe no-op.
+            var name = analysis.BusinessName is { } bn ? Cap(bn) : "your business";
+            var industryLabel = analysis.Industry is { } ind ? Cap(ind) : "your industry";
             var ideas = new List<ContentIdeaSuggestion>
             {
-                new($"Meet {Cap(name)}: What We Do", $"Your website doesn't yet have an obvious \"introduce yourself\" post - a foundational trust-building piece.", "Instagram post", $"New visitors to {Cap(name)}'s social pages", $"Do you know what {Cap(name)} actually does?", $"A short, friendly introduction post explaining what {Cap(name)} offers.", ContentLanguage.English, "Follow for more"),
-                new($"5 Questions People Ask About {Cap(industryLabel)}", $"Educational content answering common {industryLabel} questions builds trust and search visibility - not yet covered on the site.", "Instagram carousel", $"People researching {industryLabel}", "Got questions? We've got answers.", $"A carousel answering the top 5 questions customers ask about {industryLabel}.", ContentLanguage.English, "Send us your question"),
-                new($"Behind the Scenes at {Cap(name)}", "Showing the real people/process behind the business is a strong, underused trust-building angle.", "Reel script", "Prospective customers deciding who to trust", "Ever wondered what happens behind the scenes?", $"A short behind-the-scenes look at how {Cap(name)} works.", ContentLanguage.English, "Book a consultation"),
-                new("Why Choose Us Over the Alternative", "A direct comparison/differentiation post is a proven conversion-focused format not yet present.", "Facebook post", "Customers comparing options", "Not sure who to choose?", $"A post highlighting what makes {Cap(name)} different, grounded only in facts on your site.", ContentLanguage.English, "Get in touch today"),
+                new($"Meet {name}: What We Do", $"Your website doesn't yet have an obvious \"introduce yourself\" post - a foundational trust-building piece.", "Instagram post", $"New visitors to {name}'s social pages", $"Do you know what {name} actually does?", $"A short, friendly introduction post explaining what {name} offers.", ContentLanguage.English, "Follow for more"),
+                new($"5 Questions People Ask About {industryLabel}", $"Educational content answering common {industryLabel} questions builds trust and search visibility - not yet covered on the site.", "Instagram carousel", $"People researching {industryLabel}", "Got questions? We've got answers.", $"A carousel answering the top 5 questions customers ask about {industryLabel}.", ContentLanguage.English, "Send us your question"),
+                new($"Behind the Scenes at {name}", "Showing the real people/process behind the business is a strong, underused trust-building angle.", "Reel script", "Prospective customers deciding who to trust", "Ever wondered what happens behind the scenes?", $"A short behind-the-scenes look at how {name} works.", ContentLanguage.English, "Book a consultation"),
+                new("Why Choose Us Over the Alternative", "A direct comparison/differentiation post is a proven conversion-focused format not yet present.", "Facebook post", "Customers comparing options", "Not sure who to choose?", $"A post highlighting what makes {name} different, grounded only in facts on your site.", ContentLanguage.English, "Get in touch today"),
                 new("A Quick Tip You Can Use Today", $"Short, genuinely useful tips build authority for {industryLabel} businesses and are highly shareable.", "Instagram post", "Followers looking for practical value", "Here's one tip most people miss.", "A short, practical tip relevant to your industry.", ContentLanguage.English, "Save this post"),
-                new($"{Cap(name)} By The Numbers", "A simple stats/milestones post is a low-effort, high-trust content format.", "Instagram post", "Anyone evaluating credibility", "Numbers don't lie.", $"A post sharing real numbers/milestones about {Cap(name)} (only facts you can verify).", ContentLanguage.English, "Learn more"),
+                new($"{name} By The Numbers", "A simple stats/milestones post is a low-effort, high-trust content format.", "Instagram post", "Anyone evaluating credibility", "Numbers don't lie.", $"A post sharing real numbers/milestones about {name} (only facts you can verify).", ContentLanguage.English, "Learn more"),
                 new("What Our Customers Say", "Testimonial-style content is one of the strongest trust-building formats and there's no evidence it's being used yet.", "Instagram carousel", "Hesitant prospective customers", "Don't just take our word for it.", "A carousel featuring real customer feedback (only if you have real testimonials to use).", ContentLanguage.English, "Read more reviews"),
                 new("The Biggest Mistake People Make", $"A common-mistake-to-avoid angle is a proven educational hook for {industryLabel} audiences.", "Reel script", $"Anyone new to {industryLabel}", "Here's a mistake we see all the time.", "A short educational video about a common mistake and how to avoid it.", ContentLanguage.English, "Follow for more tips"),
                 new("This Week's Update", "A simple, low-lift regular-cadence post keeps the page active between bigger campaigns.", "WhatsApp message", "Existing customers/subscribers", "Quick update for you!", "A short broadcast message sharing a genuine, current update.", ContentLanguage.English, "Reply to this message"),
                 new("Ready to Get Started?", "A direct, conversion-focused CTA post is missing - every page currently informs but doesn't clearly ask for action.", "Advertisement copy", "Warm audience ready to act", "Ready when you are.", "A short, direct ad copy focused purely on a clear call to action.", ContentLanguage.English, "Contact us now"),
-                new($"A Day in the Life at {Cap(name)}", "Day-in-the-life content is an underused, authentic social-media format for building familiarity.", "Reel script", "Social followers wanting an authentic look", "Curious what a typical day looks like?", $"A light, authentic look at a typical day at {Cap(name)}.", ContentLanguage.English, "Follow along"),
+                new($"A Day in the Life at {name}", "Day-in-the-life content is an underused, authentic social-media format for building familiarity.", "Reel script", "Social followers wanting an authentic look", "Curious what a typical day looks like?", $"A light, authentic look at a typical day at {name}.", ContentLanguage.English, "Follow along"),
                 new("Your Questions, Answered Live", "A direct-engagement format (Q&A) is a strong, underused way to surface real content gaps directly from the audience.", "WhatsApp message", "Engaged followers/subscribers", "Ask us anything.", "An invitation for followers to send in questions to be answered in upcoming content.", ContentLanguage.English, "Send your question"),
             };
 
@@ -653,12 +658,14 @@ public class MockAiContentService : IAiContentService
 
     private static string RenderIdeaContent(WebsiteAnalysisSummary analysis, ContentIdeaSuggestion idea, GeneratedContentFormat format, ContentLanguage language)
     {
-        var name = analysis.BusinessName ?? "we";
+        // Capitalized once here (same reasoning as GenerateContentIdeasAsync above) - a fallback
+        // phrase must never be re-capitalized mid-sentence by a use site below.
+        var name = analysis.BusinessName is { } bn ? Cap(bn) : "us";
         var greeting = language switch
         {
-            ContentLanguage.Gujarati => $"{idea.Hook}\n\n{idea.ShortDescription}\n\n{Cap(name)} વિશે વધુ જાણવા માટે અમારો સંપર્ક કરો.\n\n{idea.Cta}",
-            ContentLanguage.Hindi => $"{idea.Hook}\n\n{idea.ShortDescription}\n\n{Cap(name)} के बारे में अधिक जानने के लिए हमसे संपर्क करें।\n\n{idea.Cta}",
-            _ => $"{idea.Hook}\n\n{idea.ShortDescription}\n\nLearn more from {Cap(name)}.\n\n{idea.Cta}",
+            ContentLanguage.Gujarati => $"{idea.Hook}\n\n{idea.ShortDescription}\n\n{name} વિશે વધુ જાણવા માટે અમારો સંપર્ક કરો.\n\n{idea.Cta}",
+            ContentLanguage.Hindi => $"{idea.Hook}\n\n{idea.ShortDescription}\n\n{name} के बारे में अधिक जानने के लिए हमसे संपर्क करें।\n\n{idea.Cta}",
+            _ => $"{idea.Hook}\n\n{idea.ShortDescription}\n\nLearn more from {name}.\n\n{idea.Cta}",
         };
 
         return format switch
