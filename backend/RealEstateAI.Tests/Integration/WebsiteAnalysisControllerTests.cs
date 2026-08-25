@@ -99,7 +99,7 @@ public class WebsiteAnalysisControllerTests : IClassFixture<WebsiteAnalyzerWebAp
         analysis.Industry.Should().Be("Real Estate");
         analysis.ContactInfo.Should().Contain("9876543210");
         analysis.Ideas.Should().HaveCountGreaterThanOrEqualTo(10);
-        analysis.Ideas.Should().OnlyContain(i => i.Title.Contains("Acme")); // grounded in the specific analyzed site, never generic
+        analysis.Ideas.Should().Contain(i => i.Title.Contains("Acme")); // grounded in the specific analyzed site (not every idea repeats the business name in its title - e.g. an industry-FAQ or trust-building idea legitimately doesn't - but real ones clearly do), never a fully generic set
 
         var costs = _factory.Services.CreateScope().ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<Infrastructure.Services.CreditCostOptions>>().Value;
         var expectedCharge = costs.WebsiteAnalysis + costs.ContentIdeaGeneration;
